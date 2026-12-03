@@ -1,5 +1,5 @@
 // Reisebärchi on Tour – Service Worker v2.0
-const CACHE_NAME = 'reisebaerchi-v13';
+const CACHE_NAME = 'reisebaerchi-v15';
 const APP_SHELL = [
   './',
   './index.html',

@@ -839,7 +839,47 @@
   .rev-grid .input{margin:0;width:100%;box-sizing:border-box;}
 
 
-  /* v2.3 Reise anlegen, Buchungsimport */
+  /* v2.5 Ausflugsplan */
+.af-or{display:flex;align-items:center;gap:10px;margin:14px 0 10px;color:var(--ink-muted);font-size:12px;}
+.af-or::before,.af-or::after{content:'';flex:1;height:1px;background:var(--border);}
+.af-head{margin-bottom:12px;}
+.af-title{font-family:var(--font-display);font-size:21px;font-weight:700;line-height:1.25;margin:2px 0 4px;}
+.af-meta{font-size:13px;color:var(--ink-muted);margin-top:2px;}
+.af-intro{margin-top:10px;font-size:14px;line-height:1.5;}
+.af-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;padding-top:10px;border-top:1px solid var(--border);font-size:11.5px;color:var(--ink-muted);}
+.af-sec{margin-bottom:12px;font-size:14px;line-height:1.5;}
+.af-h{font-family:var(--font-display);font-size:16px;font-weight:700;margin-bottom:8px;display:flex;align-items:center;gap:8px;}
+.af-count{font-size:12px;font-weight:600;color:var(--ink-muted);}
+.af-p{margin:0 0 8px;}
+.af-list{margin:0 0 8px;padding-left:20px;}
+.af-list li{margin:3px 0;}
+.af-ort{display:flex;gap:12px;padding:12px 0;border-top:1px solid var(--border);}
+.af-ort:first-of-type{border-top:none;padding-top:4px;}
+.af-ort-n{flex:0 0 26px;height:26px;border-radius:50%;background:var(--navy);color:var(--on-navy);font-weight:700;font-size:13px;display:flex;align-items:center;justify-content:center;}
+.af-ort-b{flex:1;min-width:0;}
+.af-ort-t{font-weight:700;display:flex;flex-wrap:wrap;align-items:baseline;gap:6px;}
+.af-time{font-size:12px;font-weight:600;color:var(--brass);}
+.af-ort-typ{font-size:12px;color:var(--ink-muted);}
+.af-ort-x{margin-top:3px;font-size:13.5px;}
+.af-ort-a{margin-top:4px;font-size:12px;color:var(--ink-muted);display:flex;gap:4px;align-items:center;}
+.af-ort-a svg{width:12px;height:12px;flex:0 0 12px;}
+.af-ort-btns{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap;}
+.af-ort-btns .btn{padding:5px 10px;font-size:12px;text-decoration:none;}
+.af-pack{display:flex;flex-direction:column;}
+.af-pack-item{display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid var(--border);cursor:pointer;}
+.af-pack-item input{width:18px;height:18px;accent-color:var(--green);flex:0 0 18px;}
+.af-pack-item span{flex:1;}
+.af-pack-item.done span{text-decoration:line-through;color:var(--ink-muted);}
+.af-x{background:none;border:0;color:var(--ink-muted);font-size:18px;cursor:pointer;padding:0 4px;}
+.af-link{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--border);color:var(--navy);text-decoration:none;font-weight:600;}
+.af-link svg{width:14px;height:14px;}
+.dpl-list{display:flex;flex-direction:column;gap:5px;}
+.dpl{display:flex;gap:10px;align-items:baseline;}
+.dpl-t{flex:0 0 86px;white-space:nowrap;font-weight:700;font-size:12.5px;color:var(--brass);font-variant-numeric:tabular-nums;}
+.dpl-x{flex:1;min-width:0;}
+.dpl-w{display:block;}
+.dpl-d{display:block;font-size:12.5px;color:var(--ink-muted);}
+/* v2.3 Reise anlegen, Buchungsimport */
 .addtrip-types{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:12px;}
 .addtrip-type{display:flex;flex-direction:column;align-items:center;gap:2px;padding:9px 4px;border-radius:var(--radius-sm);border:1.5px solid var(--border);background:var(--surface);color:var(--ink);font:inherit;cursor:pointer;}
 .addtrip-type .att-i{font-size:20px;line-height:1.1;}
@@ -1982,7 +2022,7 @@ const NAV_ICONS = {
 const BACK_SVG = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:block"><path d="M14.8 5.5 8.3 12l6.5 6.5"/></svg>';
 const PLUS_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true" style="display:block"><path d="M12 5v14M5 12h14"/></svg>';
 const TRIP_TAB_GROUPS = [
-  ['Vorbereitung', ['reisedaten','unterkuenfte','tagesplaner','unterlagen','ideen','bucket']],
+  ['Vorbereitung', ['reisedaten','unterkuenfte','tagesplaner','infos','unterlagen','ideen','bucket']],
   ['Unterwegs', ['budget','restaurants','tagebuch','bilder']],
   ['Danach', ['magazin']]
 ];
@@ -2413,6 +2453,7 @@ async function saveStayFromForm(editId){
   let stay = editId ? trip.stays.find(s=>s.id===editId) : null;
   if(stay) Object.assign(stay, data); else { stay = Object.assign({id:genId()}, data); trip.stays.push(stay); }
   syncStayBudget(trip, stay); syncHotelName(trip);
+  if(stay.kind==='schiff') applyPortsToDayPlan(trip);
   state.stayEdit = null;
   await saveTrips(); render();
 }
@@ -2923,7 +2964,7 @@ function parseStayFromText(text){
   return {name: name.replace(/\s{2,}/g,' ').replace(/[,;]\s*$/,''), from, to, board,
     checkIn: /^\d/.test(checkIn) ? checkIn.padStart(5,'0') : '', checkOut: /^\d/.test(checkOut) ? checkOut.padStart(5,'0') : '',
     room: g(/(?:Zimmertyp|Zimmerart|Zimmer|Room type|Unit)\s*[:\-]\s*([^\n]{3,60})/i),
-    bookingCode: g(/(?:Buchungsnummer|Bestätigungsnummer|Reservierungsnummer|Vorgangsnummer|Booking number|Confirmation number)\s*[:\-]?\s*([A-Z0-9][A-Z0-9.\-]{4,16})/i),
+    bookingCode: findBookingCode(text),
     address: g(/(?:Adresse|Anschrift|Address)\s*[:\-]\s*([^\n]{5,90})/i),
     phone: g(/(?:Telefon|Tel\.|Phone)\s*[:\-]?\s*(\+?[\d][\d\s\/()\-]{6,20})/i),
     price: parseMoney(priceRaw), currency: /CHF/.test(priceRaw) ? 'CHF' : 'EUR', conf:'mittel'};
@@ -2950,7 +2991,7 @@ async function analyzeTravelDoc(file, trip){
     res.stay = parseCruiseFromText(text) || parseStayFromText(text);
     const old = parseBookingText(text);
     res.buchungsdatum = old.buchungsdatum || '';
-    res.destIds = old.matchedDestIds || [];
+    res.destIds = (res.stay && res.stay.kind==='schiff' && (res.stay.ports||[]).length) ? matchDestsInText(text, res.stay.ports) : (old.matchedDestIds || []);
     if(!res.flights.length && !res.stay){ res.dateFrom = old.dateFrom || ''; res.dateTo = old.dateTo || ''; }
   }
   if(res.flights.length && res.stay && !res.stay.name && res.stay.kind!=='schiff') res.stay = null;
@@ -3009,7 +3050,10 @@ function renderDocReview(trip){
         ${fld('s',0,'bookingCode','Buchungsnr.')}
         ${fld('s',0,'embarkPort','Einschiffungshafen')}${fld('s',0,'price','Reisepreis')}
       </div>
-      ${(s.ports||[]).length ? `<div class="hint-text" style="margin:6px 0 0;">Reiseverlauf erkannt: ${s.ports.map(p=>p.sea ? 'Seetag' : escapeHtml(p.port)).join(' · ')}</div>` : ''}` : ''}
+      ${(()=>{ const ps = s.portsText!==undefined ? parsePortLines(s.portsText, s.from||trip.dateFrom) : (s.ports||[]); const sea = ps.filter(p=>p.sea).length;
+        return `<label class="wish-field" style="margin-top:10px;"><span>Reiseverlauf mit Liegezeiten · eine Zeile pro Tag</span>
+          <textarea class="textarea" data-rev="s" data-i="0" data-k="portsText" style="min-height:150px;font-size:13px;" placeholder="16.01. Santa Cruz de Tenerife ab 23:00&#10;17.01. Seetag&#10;18.01. Funchal 08:00–17:00">${escapeHtml(s.portsText!==undefined ? s.portsText : portsToText(s.ports))}</textarea></label>
+          <div class="hint-text" style="margin:4px 0 0;">${ps.length ? `${ps.length} Tage erkannt${sea ? `, davon ${sea} ${sea===1?'Seetag':'Seetage'}` : ''}. Bitte Häfen und Zeiten prüfen. Beim Übernehmen landet alles im Tagesplaner.` : 'Kein Reiseverlauf erkannt. Kopier ihn aus der Buchungsbestätigung hier hinein, eine Zeile pro Tag.'}</div>`; })()}` : ''}
     </div>` : s ? `
     <div class="rev-item ${s.include?'':'off'}">
       <label class="rev-head"><input type="checkbox" data-rev-inc="s" ${s.include?'checked':''}><b>🏨 ${escapeHtml(s.name || 'Unterkunft')}</b>${badge('mittel','Text')}</label>
@@ -3034,7 +3078,7 @@ function renderDocReview(trip){
       <button type="button" class="btn btn-add" data-action="rev-accept" style="flex:1;">Übernehmen</button>
       <button type="button" class="btn" data-action="rev-cancel">Verwerfen</button>
     </div>
-    <p class="hint-text" style="margin:8px 0 0;">Die Datei wird an die übernommenen Flüge angehängt. Alles lässt sich danach noch bearbeiten.</p>
+    <p class="hint-text" style="margin:8px 0 0;">${r.flights.some(f=>f.include) ? 'Die Datei wird an die übernommenen Flüge angehängt.' : 'Die Datei wird unter Unterlagen gespeichert.'} Alles lässt sich danach noch bearbeiten.</p>
   </div>`;
 }
 async function acceptDocReview(){
@@ -3049,8 +3093,26 @@ async function acceptDocReview(){
     else trip.tickets.push(Object.assign({id:genId(), photoId:r.fileId||null}, data));
     nF++;
   });
-  if(r.stay && r.stay.include){ addStayFromImport(trip, r.stay); nS++; }
+  let shipStay = null;
+  if(r.stay && r.stay.include){
+    if(r.stay.kind==='schiff' && r.stay.portsText!==undefined){
+      r.stay.ports = parsePortLines(r.stay.portsText, r.stay.from || trip.dateFrom);
+      if(r.stay.ports.length){ if(!r.stay.from) r.stay.from = r.stay.ports[0].date; if(!r.stay.to) r.stay.to = r.stay.ports[r.stay.ports.length-1].date; }
+      if(r.stay.ports.length) r.destIds = matchDestsInText(r.text||'', r.stay.ports);
+    }
+    if(r.stay.kind==='schiff' && (r.stay.ports||[]).length){
+      // vorhandenen Reiseverlauf durch den geprüften ersetzen
+      const ex = (trip.stays||[]).find(x=>x.kind==='schiff' && normName(x.name)===normName(r.stay.name));
+      if(ex) ex.ports = r.stay.ports;
+    }
+    shipStay = addStayFromImport(trip, r.stay); nS++;
+  }
   if(r.setDates && r.dateFrom){ trip.dateFrom = r.dateFrom; if(r.dateTo) trip.dateTo = r.dateTo; }
+  if(shipStay && shipStay.kind==='schiff'){
+    if(!trip.dateFrom && shipStay.from){ trip.dateFrom = shipStay.from; trip.dateTo = shipStay.to || shipStay.from; }
+    if(trip.type!=='Schiffsreise' && (shipStay.ports||[]).length) trip.type = 'Schiffsreise';
+    applyPortsToDayPlan(trip);
+  }
   if(r.buchungsdatum && !trip.buchungsdatum) trip.buchungsdatum = r.buchungsdatum;
   (r.destIds||[]).forEach(id=>{ if(trip.destIds.length<3 && !trip.destIds.includes(id)) trip.destIds.push(id); });
   if(!nF && r.fileId && nS && !r.fileExisting){ trip.documents = trip.documents || []; trip.documents.push({id:genId(), label:'Buchung ' + (r.stay.name||'Unterkunft'), value:r.stay.bookingCode || r.fileName || '', fileId:r.fileId}); }
@@ -3071,19 +3133,37 @@ function tabHiddenFor(trip, key){ return ((HIDDEN_TABS_FOR[trip.type])||[]).incl
 
 /* ---- Schiff: Hafenliste ---- */
 const SHIP_BOARD_TYPES = [['','– bitte wählen –'],['vp','Vollpension'],['ai','Alles inklusive'],['hp','Halbpension'],['fr','Frühstück'],['ohne','Nur Übernachtung']];
+/* Zeile beginnt mit (Tag-Nr.) (Wochentag) Datum, danach Hafen und Zeiten */
+const PORT_DATE_RE = /^(?:Tag\s*\d{1,2}\s*[:.]?\s+|\d{1,2}\.?\s+(?=(?:[A-Za-zÄÖÜäöü]{2,10}\.?,?\s+)?\d{1,2}\.\d{1,2}\.))?(?:[A-Za-zÄÖÜäöü]{2,10}\.?,?\s+)?(\d{1,2})\.(\d{1,2})\.?(\d{2,4})?(?:\s+|$)(.*)$/;
+/* Tabellen aus PDFs: steht das Datum allein in einer Zeile, werden die folgenden Zeilen angehängt */
+function normalizePortText(text){
+  const lines = String(text||'').split('\n').map(l=>l.replace(/\s+/g,' ').trim()).filter(Boolean);
+  const out = [];
+  for(let i=0;i<lines.length;i++){
+    let l = lines[i]; const m = l.match(PORT_DATE_RE);
+    if(m && !m[4].trim()){
+      const extra = []; let j = i+1;
+      while(j < lines.length && extra.length < 4 && !PORT_DATE_RE.test(lines[j]) && !/^(Tag|Datum|Hafen|Ankunft|Abfahrt)\s*$/i.test(lines[j]) && !/(€|EUR\b|preis|Gesamt|Summe|Seite\s+\d|Buchung|Zahlung)/i.test(lines[j])){ extra.push(lines[j]); j++; }
+      if(extra.length){ l = l + ' ' + extra.join(' '); i = j-1; }
+    }
+    out.push(l);
+  }
+  return out;
+}
 function parsePortLines(text, refIso){
   const ref = refIso ? new Date(refIso+'T00:00:00') : new Date();
   const out = [];
   (text||'').split('\n').forEach(line=>{
     const l = line.trim(); if(!l) return;
-    const m = l.match(/^(?:[A-Za-zÄÖÜäöü]{2,3}\.?,?\s+)?(\d{1,2})\.(\d{1,2})\.?(\d{2,4})?\s+(.*)$/);
-    if(!m) return;
+    const m = l.match(PORT_DATE_RE);
+    if(!m || !m[4].trim()) return;
     let y = m[3] ? +m[3] : ref.getFullYear(); if(y < 100) y += 2000;
     if(!m[3]){ const cand = new Date(y, +m[2]-1, +m[1]); if(cand < new Date(ref.getFullYear(), ref.getMonth(), ref.getDate()-200)) y++; }
     const date = mkIso(y, +m[2], +m[1]);
     let rest = m[4].trim();
     const times = [...rest.matchAll(/(\d{1,2})[:.](\d{2})/g)].map(x=>pad2(+x[1])+':'+x[2]);
     rest = rest.replace(/\(?\s*(?:an\s*|ab\s*)?\d{1,2}[:.]\d{2}\s*(?:Uhr)?\s*(?:[-–]|bis)?\s*(?:ab\s*)?(?:\d{1,2}[:.]\d{2}\s*(?:Uhr)?)?\s*\)?/g, ' ').replace(/\s{2,}/g,' ').replace(/[–-]\s*$/,'').trim();
+    rest = rest.replace(/\b(Ankunft|Abfahrt|Ankunftszeit|Abfahrtszeit|Liegezeit|Einschiffung|Ausschiffung|Uhr|an|ab|bis)\b\.?:?/gi,' ').replace(/\s*[|/–-]\s*$/,'').replace(/^\s*[|–-]\s*/,'').replace(/\s{2,}/g,' ').trim();
     const sea = /^(seetag|auf see|erholung auf see|at sea|day at sea)/i.test(rest);
     let arr = times[0]||'', dep = times[1]||'', explicit = false;
     if(times.length===1 && /\bab\s*\d/i.test(m[4])){ dep = arr; arr = ''; explicit = true; }
@@ -3094,6 +3174,19 @@ function parsePortLines(text, refIso){
   if(out.length > 1 && out[0].arr && !out[0].dep && !out[0].explicit){ out[0].dep = out[0].arr; out[0].arr = ''; }
   out.forEach(x=>delete x.explicit);
   return out;
+}
+/* Hafen bzw. „Seetag“ als Titel des Reisetags; selbst eingetragene Titel bleiben */
+function applyPortsToDayPlan(trip){
+  if(!trip.dateFrom || !trip.dateTo) return 0;
+  syncDayPlan(trip);
+  let n = 0;
+  trip.dayPlan.forEach((dp,idx)=>{
+    const p = portForDay(trip, isoAdd(trip.dateFrom, idx));
+    if(!p) return;
+    const title = p.sea ? 'Seetag' : p.port;
+    if(!(dp.ort||'').trim() || dp.ort===dp.portOrt){ dp.ort = title; dp.portOrt = title; n++; }
+  });
+  return n;
 }
 function portTimes(p){ return p.sea ? '' : (p.arr && p.dep ? p.arr+'–'+p.dep : p.dep ? 'ab '+p.dep : p.arr ? 'an '+p.arr : '');
 }
@@ -3118,22 +3211,24 @@ function parseCruiseFromText(text){
   const dateNear = (re)=>{ const x = re.exec(text); if(!x) return ''; const ds = findDates(text.slice(x.index, x.index + 90)); return ds[0] ? ds[0].iso : ''; };
   const timeNear = (re)=>{ const x = re.exec(text); if(!x) return ''; const ts = findTimes(text.slice(x.index, x.index + 90)); return ts[0] ? ts[0].t : ''; };
   // Hafenliste: Zeilen mit Datum + Hafen (+ Zeiten) oder Seetag
-  const portLines = text.split('\n').filter(l=>/^\s*(?:[A-Za-zÄÖÜäöü]{2,3}\.?,?\s+)?\d{1,2}\.\d{1,2}\.(?:\d{2,4})?\s+(?:[A-ZÄÖÜ][^\n]{2,60}|Seetag|Erholung auf See)/.test(l) && !/(Flug|Abflug|Ankunft|Buchung|Rechnung|Zahlung|Anzahlung|Restzahlung)/i.test(l));
+  const portLines = normalizePortText(text).filter(l=>{ const m = l.match(PORT_DATE_RE); return m && /^(?:[A-ZÄÖÜ]|Seetag|seetag|Erholung|Auf See|auf See)/.test(m[4].trim()) && !/(\bFlug|Abflug|Buchung|Rechnung|Zahlung|Anzahlung|Restzahlung|Storno|Reisepreis|Gesamtpreis|Rücktritt|Versicherung)/i.test(l); });
   const t = text.toLowerCase();
   let board = /premium alles inklusive|alles inklusive|all inclusive|all inklusive/.test(t) ? 'ai' : (/vollpension|full board/.test(t) || cabinWord ? 'vp' : '');
   const ports = parsePortLines(portLines.join('\n'));
   const from = dateNear(/Einschiffung|Embarkation|Reisebeginn/gi) || (ports[0]||{}).date || '';
   const to = dateNear(/Ausschiffung|Disembarkation|Reiseende/gi) || (ports[ports.length-1]||{}).date || '';
   const priceRaw = g(/(?:Gesamtpreis|Reisepreis|Gesamtbetrag|Endpreis|Total)[^\d\n]{0,25}((?:€|EUR)?\s*[\d.,]{2,12}\s*(?:€|EUR)?)/i);
+  const realPorts = ports.filter(p=>!p.sea && p.port);
+  const cleanPort = (p)=> p ? p.port.replace(/\s*[\/(].*$/,'').trim() : '';
   return {kind:'schiff', name: ship || 'Schiff', line, from, to, board,
     cabin: g(/Kabine(?:nnummer|n-?Nr\.?|n-?Nummer)?\s*[:\-]?\s*(\d{3,5})\b/i),
     cabinCategory: g(/Kabinen?(?:kategorie|typ|art)\s*[:\-]\s*([^\n]{2,40})/i),
     deck: g(/\bDeck\s*[:\-]?\s*(\d{1,2})\b/i),
     drinks: /getränkepaket|alles inklusive|all inclusive/.test(t) ? g(/((?:Premium )?Alles Inklusive|[^\n]{0,30}Getränkepaket[^\n]{0,30})/i) : '',
-    embarkPort: g(/Einschiffung\s*(?:in|:)?\s*([A-ZÄÖÜ][A-Za-zÄÖÜäöüß .()-]{2,40}?)(?:\s+am|\s+\d|,|\n|$)/),
-    disembarkPort: g(/Ausschiffung\s*(?:in|:)?\s*([A-ZÄÖÜ][A-Za-zÄÖÜäöüß .()-]{2,40}?)(?:\s+am|\s+\d|,|\n|$)/),
+    embarkPort: g(/Einschiffung\s*(?:in|:)?\s*([A-ZÄÖÜ][A-Za-zÄÖÜäöüß .()-]{2,40}?)(?:\s+am|\s+\d|,|\n|$)/) || cleanPort(realPorts[0]),
+    disembarkPort: g(/Ausschiffung\s*(?:in|:)?\s*([A-ZÄÖÜ][A-Za-zÄÖÜäöüß .()-]{2,40}?)(?:\s+am|\s+\d|,|\n|$)/) || cleanPort(realPorts[realPorts.length-1]),
     checkIn: timeNear(/Einschiffung|Check-?in/gi), checkOut: timeNear(/Ausschiffung/gi),
-    bookingCode: g(/(?:Buchungsnummer|Vorgangsnummer|Reservierungsnummer|Buchungs-?Nr\.?)\s*[:\-]?\s*([A-Z0-9][A-Z0-9.\-]{4,16})/i),
+    bookingCode: findBookingCode(text),
     ports, price: parseMoney(priceRaw), currency:'EUR', room:'', address:'', phone:'', conf:'mittel'};
 }
 
@@ -3183,6 +3278,314 @@ async function scanStoredFile(fileId, ctx){
   const ext = (blob.type.split('/')[1]||'jpg').replace('jpeg','jpg');
   const name = (f.filename||'unterlage').replace(/\.[a-z0-9]+$/i,'') + '.' + ext;
   await startDocReview(new File([blob], name, {type: blob.type}), ctx, fileId);
+}
+
+/* ===================== v2.5 Ausflugsplan (.md) für Tages-, Wochenend- und Kurztrips ===================== */
+const AUSFLUG_ART_ALIAS = {'tagesausflug':'Tagesausflug','tagestour':'Tagesausflug','tagestrip':'Tagesausflug','ausflug':'Tagesausflug',
+  'wochenendtrip':'Wochenendtrip','wochenende':'Wochenendtrip','wochenendausflug':'Wochenendtrip','kurztrip':'Wochenendtrip',
+  'stadtetrip':'Städtetrip','stadtereise':'Städtetrip','rundreise':'Rundreise','strandurlaub':'Strandurlaub','schiffsreise':'Schiffsreise','kreuzfahrt':'Schiffsreise'};
+const AUSFLUG_TIME_RE = /^((?:ca\.\s*|ab\s+|bis\s+)?\d{1,2}[:.]\d{2}(?:\s*[–-]\s*\d{1,2}[:.]\d{2})?(?:\s*Uhr)?)\s+(.+)$/i;
+function isAusflugMd(text){ return /^\s*---[\s\S]*?\bformat\s*:\s*ausflug\b[\s\S]*?---/i.test(text||''); }
+function ausflugBlocks(content, type){
+  const out = []; const re = /```+\s*(\w+)\s*\n([\s\S]*?)```+/g; let m;
+  while((m = re.exec(content))){
+    if(type && m[1].toLowerCase()!==type) continue;
+    const d = {};
+    m[2].split('\n').forEach(l=>{ const i = l.indexOf(':'); if(i>0){ const k = l.slice(0,i).trim().toLowerCase(); const v = l.slice(i+1).trim(); if(k) d[k] = v.replace(/\s+#\s.*$/,'').trim(); } });
+    out.push(d);
+  }
+  return out;
+}
+function ausflugNum(v){ if(v===undefined || v===null || v==='') return null; const n = parseFloat(String(v).replace(',', '.')); return isNaN(n) ? null : n; }
+function parseAusflugDays(content){
+  content = content.replace(/```[\s\S]*?```/g,'');
+  const days = [];
+  const chunks = content.split(/^###\s+/m);
+  const pre = chunks.shift();
+  const parseItems = (txt)=>{
+    const lines = [];
+    txt.split('\n').forEach(raw=>{
+      const t = raw.trim(); if(!t) return;
+      const li = t.match(/^[-*]\s+(.*)$/);
+      let s = li ? li[1] : t;
+      s = s.replace(/\s+—\s+/,' — ');
+      lines.push(s);
+    });
+    return lines;
+  };
+  if(!chunks.length){ const items = parseItems(pre); if(items.length) days.push({ort:'', lines:items}); return days; }
+  chunks.forEach(ch=>{
+    const nl = ch.indexOf('\n'); const head = (nl<0 ? ch : ch.slice(0,nl)).trim(); const body = nl<0 ? '' : ch.slice(nl+1);
+    const ort = head.replace(/^tag\s*\d+\s*[·:—–\-|,]?\s*/i,'').replace(/^(mo|di|mi|do|fr|sa|so)[a-z]*\.?,?\s*\d{1,2}\.\d{1,2}\.(\d{2,4})?\s*[·:—–\-|]?\s*/i,'').trim();
+    days.push({ort, lines:parseItems(body)});
+  });
+  return days;
+}
+function parseAusflugTable(content){
+  const rows = content.split('\n').map(l=>l.trim()).filter(l=>l.startsWith('|') && !/^\|[\s:|-]+\|$/.test(l)).map(l=>l.replace(/^\||\|$/g,'').split('|').map(c=>c.trim()));
+  if(rows.length < 2) return [];
+  const head = rows[0].map(h=>normName(h));
+  const col = (names)=> head.findIndex(h=>names.some(n=>h.startsWith(n)));
+  const iP = col(['posten','was','bezeichnung']), iB = col(['betrag','kosten','preis']), iK = col(['kategorie']), iN = col(['notiz','hinweis','bemerkung']);
+  return rows.slice(1).map(r=>{
+    const amount = ausflugNum(String(r[iB]||'').replace(/[^\d,.\-]/g,'').replace(/\.(?=\d{3}\b)/g,''));
+    return {posten: r[iP>=0?iP:0]||'', amount, kategorie: iK>=0 ? r[iK] : '', notiz: iN>=0 ? r[iN] : '', raw: iB>=0 ? r[iB] : ''};
+  }).filter(x=>x.posten);
+}
+function parseAusflugMd(text){
+  text = String(text||'').replace(/\r\n?/g,'\n').replace(/^﻿/,'');
+  const out = {meta:{}, intro:'', days:[], orte:[], lokale:[], stays:[], packing:[], budget:[], links:[], infos:[]};
+  let body = text;
+  const fm = text.match(/^\s*---\n([\s\S]*?)\n---\s*\n?/);
+  if(fm){
+    fm[1].split('\n').forEach(l=>{ const m = l.match(/^([A-Za-zÄÖÜäöüß_]+)\s*:\s*(.*)$/); if(m) out.meta[m[1].toLowerCase()] = m[2].replace(/\s+#\s.*$/,'').trim().replace(/^["']|["']$/g,''); });
+    body = text.slice(fm[0].length);
+  }
+  const parts = body.split(/^##\s+/m);
+  out.intro = parts.shift().replace(/^#\s+.*$/m,'').trim();
+  parts.forEach(p=>{
+    const nl = p.indexOf('\n');
+    const title = (nl<0 ? p : p.slice(0,nl)).trim().replace(/\s*\{#[\w-]+\}\s*$/,'');
+    const content = nl<0 ? '' : p.slice(nl+1);
+    const key = normName(title);
+    if(/^(tagesplan|ablauf|programm|reiseplan)/.test(key)) out.days = parseAusflugDays(content);
+    else if(/^(orte|stopps|sehenswert)/.test(key)) out.orte = ausflugBlocks(content, 'ort');
+    else if(/^(essen|restaurants|einkehr|cafes)/.test(key)) out.lokale = ausflugBlocks(content, 'lokal');
+    else if(/^(unterkunft|unterkunfte|hotel)/.test(key)) out.stays = ausflugBlocks(content, 'unterkunft');
+    else if(/^packliste/.test(key)) out.packing = content.split('\n').map(l=>l.trim()).filter(l=>/^[-*]\s+/.test(l)).map(l=>l.replace(/^[-*]\s+(\[[ xX]\]\s*)?/,'').trim()).filter(Boolean);
+    else if(/^(budget|kosten)/.test(key)) out.budget = parseAusflugTable(content);
+    else if(/^links/.test(key)){
+      content.split('\n').forEach(l=>{ const m = l.match(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/); if(m) out.links.push({title:m[1].trim(), url:m[2]}); });
+    }
+    else if(content.trim()) out.infos.push({title, md: content.trim()});
+  });
+  return out;
+}
+function ausflugWarnings(data){
+  const w = [];
+  if(data.meta.format!=='ausflug') w.push('Kopfzeile „format: ausflug“ fehlt');
+  if(!data.meta.titel) w.push('Kein Titel');
+  if(!data.days.length) w.push('Kein Tagesplan');
+  data.orte.forEach(o=>{ if(!o.name) w.push('Ort ohne Namen'); else if(ausflugNum(o.lat)===null || ausflugNum(o.lng)===null) w.push(`„${o.name}“ ohne Koordinaten`); });
+  return w;
+}
+function ausflugPlanText(day){ return day.lines.join('\n'); }
+function ausflugDayIso(trip, idx){ if(!trip.dateFrom) return ''; return isoAdd(trip.dateFrom, idx); }
+/* Tagesplan in die Reisetage übernehmen; selbst geänderte Tage bleiben unangetastet */
+function ausflugApplyDays(trip){
+  const a = trip.ausflug; if(!a || !a.days || !a.days.length) return {set:0, kept:0, pending:false};
+  if(!trip.dateFrom || !trip.dateTo) return {set:0, kept:0, pending:true};
+  syncDayPlan(trip);
+  const prev = a.applied || [];
+  let set = 0, kept = 0;
+  a.days.forEach((d,i)=>{
+    const dp = trip.dayPlan[i]; if(!dp) return;
+    const plan = ausflugPlanText(d);
+    const last = prev[i] || {plan:'', ort:''};
+    const untouched = !(dp.plan||'').trim() || dp.plan===last.plan;
+    if(untouched){ dp.plan = plan; set++; } else if(dp.plan!==plan) kept++;
+    if(!(dp.ort||'').trim() || dp.ort===last.ort) dp.ort = d.ort || dp.ort;
+  });
+  a.applied = a.days.map(d=>({plan:ausflugPlanText(d), ort:d.ort||''}));
+  return {set, kept, pending:false};
+}
+function ausflugBoard(v){
+  const n = normName(v||''); if(!n) return '';
+  if(/all|inclusive/.test(n)) return 'ai'; if(/voll/.test(n)) return 'vp'; if(/halb/.test(n)) return 'hp';
+  if(/fruh|breakfast/.test(n)) return 'fr'; if(/ohne|nur/.test(n)) return 'ohne'; return '';
+}
+function ausflugIso(v){ const s = String(v||'').trim(); if(/^\d{4}-\d{2}-\d{2}$/.test(s)) return s; const m = s.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/); return m ? `${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}` : ''; }
+function applyAusflugToTrip(trip, data, fileName){
+  const m = data.meta, rep = {days:0, kept:0, rest:0, budget:0, packing:0, stays:0, pending:false};
+  const art = AUSFLUG_ART_ALIAS[normName(m.art||'').replace(/ /g,'')] || (TRIP_TYPES.includes(m.art) ? m.art : '');
+  if(art) trip.type = art;
+  const firstImport = !trip.ausflug;
+  if(m.titel && (firstImport || !trip.destName || (trip.ausflug && trip.destName===trip.ausflug.meta.titel))) trip.destName = m.titel;
+  const von = ausflugIso(m.von || m.datum), bis = ausflugIso(m.bis);
+  if(von && (!trip.dateFrom || firstImport || trip.dateFrom===(trip.ausflug&&ausflugIso(trip.ausflug.meta.von)))) trip.dateFrom = von;
+  if(bis) { if(!trip.dateTo || firstImport || trip.dateTo===(trip.ausflug&&ausflugIso(trip.ausflug.meta.bis))) trip.dateTo = bis; }
+  else if(trip.type==='Tagesausflug' && trip.dateFrom) trip.dateTo = trip.dateFrom;
+  if(m.personen && !trip.companions) trip.companions = /^\d+$/.test(m.personen) ? m.personen+' Personen' : m.personen;
+  const applied = trip.ausflug && trip.ausflug.applied;
+  trip.ausflug = {fileName:fileName||'', importedAt:new Date().toISOString(), meta:m, intro:data.intro, days:data.days, orte:data.orte, infos:data.infos, links:data.links, applied:applied||[]};
+  const r = ausflugApplyDays(trip); rep.days = r.set; rep.kept = r.kept; rep.pending = r.pending;
+  // Restaurants & Cafés
+  ensureTripStays(trip);
+  const keepIds = new Set();
+  data.lokale.filter(l=>l.name).forEach(l=>{
+    const fields = {name:l.name, region:m.titel||'Ausflug', cuisine:l.art||l.kueche||'', price:l.preis||'', phone:l.telefon||'', address:l.adresse||'', hours:l.oeffnung||l.offnung||'',
+      text:l.text||'', url:l.web||'', menuUrl:l.speisekarte||'', reserveUrl:l.reservieren||'', lat:ausflugNum(l.lat), lng:ausflugNum(l.lng)};
+    let r0 = trip.extraRestaurants.find(x=>normName(x.name)===normName(l.name));
+    if(r0){ if(r0.src==='ausflug') Object.assign(r0, fields); else Object.keys(fields).forEach(k=>{ if((r0[k]===undefined || r0[k]===null || r0[k]==='') && fields[k]!==null && fields[k]!=='') r0[k] = fields[k]; }); }
+    else { r0 = Object.assign({id:genId(), src:'ausflug'}, fields); trip.extraRestaurants.push(r0); }
+    keepIds.add(r0.id);
+    const key = restStatusKey('', r0.id), cur = trip.restaurants[key];
+    const st = ['gemerkt','reserviert','besucht'].includes(normName(l.status)) ? normName(l.status) : 'gemerkt';
+    const tagIdx = Math.max(0, (parseInt(l.tag,10)||1)-1);
+    if(!cur || (cur.status==='gemerkt' && st!=='gemerkt')) trip.restaurants[key] = Object.assign({}, cur||{}, {status:st, date: st==='reserviert' ? ausflugDayIso(trip, tagIdx) : (cur&&cur.date)||'', time: (l.zeit||'').replace(/\s*uhr$/i,'')});
+    rep.rest++;
+  });
+  trip.extraRestaurants = trip.extraRestaurants.filter(x=>{
+    if(x.src!=='ausflug' || keepIds.has(x.id)) return true;
+    const s = trip.restaurants[restStatusKey('', x.id)];
+    if(s && s.status!=='gemerkt') return true;
+    delete trip.restaurants[restStatusKey('', x.id)]; return false;
+  });
+  // Unterkunft (Wochenende, Kurztrip)
+  data.stays.filter(s=>s.name).forEach(s=>{
+    addStayFromImport(trip, {name:s.name, address:s.adresse||'', from:ausflugIso(s.von)||trip.dateFrom||'', to:ausflugIso(s.bis)||trip.dateTo||'', checkIn:s.checkin||'', checkOut:s.checkout||'',
+      room:s.zimmer||'', board:ausflugBoard(s.verpflegung), bookingCode:s.buchungsnr||s.buchungsnummer||'', phone:s.telefon||'', price:ausflugNum(s.preis)||'', currency:'EUR'});
+    rep.stays++;
+  });
+  // Budget: Einträge aus der Datei werden ersetzt, eigene und bezahlte bleiben
+  trip.budget = (trip.budget||[]).filter(b=>b.src!=='ausflug' || b.paid);
+  data.budget.forEach(b=>{
+    if(b.amount===null) return;
+    const cat = BUDGET_CATS.find(c=>normName(c)===normName(b.kategorie)) || 'Sonstiges';
+    trip.budget.push({id:genId(), category:cat, amount:b.amount, currency:'EUR', note:b.posten + (b.notiz ? ' – '+b.notiz : ''), date:'', paidBy:'', forWhom:'alle', paid:false, src:'ausflug'});
+    rep.budget++;
+  });
+  // Packliste: Häkchen bleiben erhalten, eigene Einträge auch
+  const old = trip.packing || [];
+  const checked = new Set(old.filter(p=>p.checked).map(p=>normName(p.text)));
+  const own = old.filter(p=>p.src!=='ausflug');
+  const ownKeys = new Set(own.map(p=>normName(p.text)));
+  trip.packing = data.packing.filter(t=>!ownKeys.has(normName(t))).map(t=>({id:genId(), text:t, checked:checked.has(normName(t)), src:'ausflug'})).concat(own);
+  rep.packing = data.packing.length;
+  return rep;
+}
+function readTextFile(file){ return new Promise((res,rej)=>{ const fr = new FileReader(); fr.onload = ()=>res(String(fr.result||'')); fr.onerror = rej; fr.readAsText(file, 'utf-8'); }); }
+function ausflugReport(rep){
+  const parts = [];
+  if(rep.days) parts.push(rep.days===1 ? 'Tagesplan' : rep.days+' Tage geplant');
+  if(rep.rest) parts.push(rep.rest+(rep.rest===1?' Lokal':' Lokale'));
+  if(rep.stays) parts.push('Unterkunft');
+  if(rep.budget) parts.push(rep.budget+' Budgetposten');
+  if(rep.packing) parts.push('Packliste');
+  let msg = parts.length ? 'Übernommen: '+parts.join(', ')+'.' : 'Ausflugsplan eingelesen.';
+  if(rep.kept) msg += rep.kept===1 ? ' Einen Tag hattest du selbst geändert, der bleibt so.' : ` ${rep.kept} Tage hattest du selbst geändert, die bleiben so.`;
+  if(rep.pending) msg += ' Leg noch das Datum fest, dann kommt der Tagesplan in den Tagesplaner.';
+  return msg;
+}
+async function importAusflugFile(file, tripId){
+  let text;
+  try{ text = await readTextFile(file); }catch(e){ showToast('Die Datei konnte nicht gelesen werden.'); return; }
+  if(!isAusflugMd(text)){
+    if(/\{#ueberblick\}|\{#regionen\}/.test(text)) showToast('Das ist ein Reiseführer. Den liest du im Reiseführer unter „Importieren“ ein.');
+    else showToast('Das ist kein Ausflugsplan: Oben fehlt „format: ausflug“.');
+    return;
+  }
+  const data = parseAusflugMd(text);
+  let trip = tripId ? trips.find(t=>t.id===tripId) : null;
+  const isNew = !trip;
+  if(isNew){
+    const name = data.meta.titel || data.meta.ziel || file.name.replace(/\.md$/i,'');
+    const matchedDest = findMatchingDestination(data.meta.ziel || name);
+    trip = {id:genId(), dateFrom:null, dateTo:null, buchungsdatum:null, hotelName:'', type:'Tagesausflug', companions:'', destIds: matchedDest ? [matchedDest.id] : [], destName:name,
+      documents:[], travelDocs:[], tickets:[], activityTickets:[], diary:[], photoIds:[], dayPlan:[], budget:[], photoDayAssignments:{}, coverPhotoId:null};
+    trips.push(trip);
+    if(matchedDest) await loadDestData(matchedDest.id);
+  }
+  const rep = applyAusflugToTrip(trip, data, file.name);
+  await saveTrips();
+  const warn = ausflugWarnings(data);
+  state.showAddTrip = false; state.addTripType = null; state.addTripDraft = null;
+  if(isNew){ state.isDraftTrip = false; await openTripDetail(trip.id, rep.days ? 'tagesplaner' : 'infos'); }
+  else render();
+  showToast(ausflugReport(rep) + (warn.length ? ' Hinweis: '+warn.slice(0,2).join(', ')+'.' : ''));
+}
+/* Mini-Markdown für Info-Abschnitte (Listen, Tabellen, Boxen, Links, fett) */
+function ausflugInline(s){
+  let h = escapeHtml(s);
+  h = h.replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, (x,t,u)=>`<a href="${u}" target="_blank" rel="noopener">${t}</a>`);
+  return renderBoldMarkers(h).replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>');
+}
+function ausflugMdToHtml(md){
+  const lines = String(md||'').split('\n'); const out = []; let list = null, table = [], quote = [];
+  const flushList = ()=>{ if(list){ out.push(`<${list.tag} class="af-list">${list.items.map(t=>`<li>${ausflugInline(t)}</li>`).join('')}</${list.tag}>`); list = null; } };
+  const flushTable = ()=>{ if(table.length){ const rows = table.filter(r=>!/^\|[\s:|-]+\|$/.test(r)).map(r=>r.replace(/^\||\|$/g,'').split('|').map(c=>c.trim()));
+      out.push(`<div class="guide-table-wrap"><table class="guide-table">${rows.map((r,i)=>`<tr>${r.map(c=>`<${i?'td':'th'}>${ausflugInline(c)}</${i?'td':'th'}>`).join('')}</tr>`).join('')}</table></div>`); table = []; } };
+  const flushQuote = ()=>{ if(quote.length){ const t = quote.join(' ').trim(); const m = t.match(/^\*\*(💡|🤫|⚠️?|⭐)\s*([^*:]*):?\*\*:?\s*(.*)$/);
+      const cls = m ? ({'💡':'callout-tipp','🤫':'callout-geheimtipp','⚠':'callout-achtung','⚠️':'callout-achtung'}[m[1]]||'callout-tipp') : 'callout-tipp';
+      out.push(`<div class="callout ${cls}">${m ? `<strong>${m[1]} ${escapeHtml(m[2].trim())}</strong><br>${ausflugInline(m[3])}` : ausflugInline(t)}</div>`); quote = []; } };
+  const flushAll = ()=>{ flushList(); flushTable(); flushQuote(); };
+  lines.forEach(raw=>{
+    const t = raw.trim();
+    if(!t){ flushAll(); return; }
+    if(t.startsWith('|')){ flushList(); flushQuote(); table.push(t); return; }
+    if(t.startsWith('>')){ flushList(); flushTable(); quote.push(t.replace(/^>\s?/,'')); return; }
+    const h = t.match(/^#{3,4}\s+(.*)$/);
+    if(h){ flushAll(); out.push(`<div class="guide-subhead2">${ausflugInline(h[1])}</div>`); return; }
+    let li = t.match(/^[-*]\s+(.*)$/), ol = t.match(/^\d+\.\s+(.*)$/);
+    if(li || ol){ flushTable(); flushQuote(); const tag = li ? 'ul' : 'ol'; if(!list || list.tag!==tag){ flushList(); list = {tag, items:[]}; } list.items.push((li||ol)[1]); return; }
+    flushAll(); out.push(`<p class="af-p">${ausflugInline(t)}</p>`);
+  });
+  flushAll();
+  return out.join('');
+}
+/* Tagesplan-Zeilen mit Uhrzeit hervorheben */
+function renderDayPlanText(plan){
+  const lines = String(plan||'').split('\n');
+  if(!lines.some(l=>AUSFLUG_TIME_RE.test(l.trim().replace(/^[-*•]\s+/,'')))) return renderGuideCalloutText(plan);
+  return '<div class="dpl-list">' + lines.map(l=>{
+    const t = l.trim().replace(/^[-*•]\s+/,''); if(!t) return '';
+    const m = t.match(AUSFLUG_TIME_RE);
+    const [what, detail] = (m ? m[2] : t).split(/\s+—\s+/);
+    return `<div class="dpl">${m ? `<span class="dpl-t">${escapeHtml(m[1].replace(/\s*Uhr$/i,''))}</span>` : '<span class="dpl-t"></span>'}<span class="dpl-x"><span class="dpl-w">${ausflugInline(what||'')}</span>${detail ? `<span class="dpl-d">${ausflugInline(detail)}</span>` : ''}</span></div>`;
+  }).join('') + '</div>';
+}
+function mapsSearchUrl(o){ const la = ausflugNum(o.lat), ln = ausflugNum(o.lng); return la!==null && ln!==null ? `https://www.google.com/maps/search/?api=1&query=${la},${ln}` : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent((o.name||'')+' '+(o.adresse||''))}`; }
+function mapsRouteUrl(o){ const la = ausflugNum(o.lat), ln = ausflugNum(o.lng); return la!==null && ln!==null ? `https://www.google.com/maps/dir/?api=1&destination=${la},${ln}` : `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent((o.name||'')+' '+(o.adresse||''))}`; }
+function renderAusflugUploadButton(label, tripId){
+  return `<button type="button" class="btn" data-action="ausflug-upload" ${tripId?`data-trip="${tripId}"`:''} style="width:100%;justify-content:center;">${ICON.file} ${label}</button>`;
+}
+function renderTripInfosTab(trip){
+  const a = trip.ausflug;
+  const pack = trip.packing || [];
+  const packDone = pack.filter(p=>p.checked).length;
+  const packHtml = `
+    <section class="pg-card pg-pad af-sec">
+      <div class="af-h">Packliste${pack.length ? ` <span class="af-count">${packDone}/${pack.length}</span>` : ''}</div>
+      ${pack.length ? `<div class="bk-bar" style="margin:6px 0 10px;"><span style="width:${packDone/pack.length*100}%;background:var(--green);"></span></div>` : ''}
+      <div class="af-pack">${pack.map(p=>`<label class="af-pack-item ${p.checked?'done':''}"><input type="checkbox" data-action="ausflug-pack-toggle" data-id="${p.id}" ${p.checked?'checked':''}><span>${escapeHtml(p.text)}</span>${p.src!=='ausflug' ? `<button type="button" class="af-x" data-action="ausflug-pack-del" data-id="${p.id}" aria-label="Entfernen">×</button>` : ''}</label>`).join('')}</div>
+      <div class="poi-search-row" style="margin-top:8px;"><input class="input" id="ausflug-pack-new" placeholder="Eigenen Eintrag ergänzen" style="flex:1;min-width:0;"><button type="button" class="btn" data-action="ausflug-pack-add">Hinzufügen</button></div>
+    </section>`;
+  if(!a){
+    return `
+      <div class="pg-intro"><p>Hier landen Orte, Verbindungen, Tipps und die Packliste aus einem Ausflugsplan (.md). Ideal für Tagesausflüge und Wochenenden.</p></div>
+      <div class="pg-card pg-pad" style="margin-bottom:14px;">${renderAusflugUploadButton('Ausflugsplan (.md) einlesen', trip.id)}
+        <p class="hint-text" style="margin:6px 0 0;">Tagesplan, Restaurants, Budget und Unterkunft werden direkt in die passenden Bereiche übernommen.</p></div>
+      ${packHtml}`;
+  }
+  const m = a.meta || {};
+  const metaLine = [m.art, formatDateRangeDe(trip.dateFrom, trip.dateTo), m.personen ? (/^\d+$/.test(m.personen) ? m.personen+' Personen' : m.personen) : '', m.start ? 'ab '+m.start : ''].filter(Boolean).join(' · ');
+  const pendingDays = a.days && a.days.length && (!trip.dateFrom || !trip.dateTo);
+  const orte = (a.orte||[]).filter(o=>o.name);
+  return `
+    <section class="pg-card pg-pad af-head">
+      <div class="bk-kicker">Ausflugsplan</div>
+      <div class="af-title">${escapeHtml(m.titel || getTripDisplayName(trip))}</div>
+      ${metaLine ? `<div class="af-meta">${escapeHtml(metaLine)}</div>` : ''}
+      ${m.anreise ? `<div class="af-meta">🚗 ${escapeHtml(m.anreise)}</div>` : ''}
+      ${a.intro ? `<div class="af-intro">${ausflugMdToHtml(a.intro)}</div>` : ''}
+      <div class="af-foot"><span>${escapeHtml(a.fileName||'')}${m.stand ? ' · Stand '+escapeHtml(ausflugIso(m.stand) ? formatDateDe(ausflugIso(m.stand)) : m.stand) : ''}</span>
+        <button type="button" class="btn" data-action="ausflug-upload" data-trip="${trip.id}" style="padding:6px 10px;font-size:12px;">Aktualisieren</button></div>
+    </section>
+    ${pendingDays ? `<div class="callout callout-achtung" style="margin:12px 0;"><strong>Noch ohne Datum</strong><br>Leg unter „Reisedaten“ das Datum fest. Danach übernehme ich den Tagesplan.<br><button type="button" class="btn" data-action="ausflug-apply-days" style="margin-top:8px;">Tagesplan jetzt übernehmen</button></div>` : ''}
+    ${orte.length ? `<section class="pg-card pg-pad af-sec"><div class="af-h">Orte</div>
+      ${orte.map((o,i)=>`<div class="af-ort">
+        <div class="af-ort-n">${i+1}</div>
+        <div class="af-ort-b">
+          <div class="af-ort-t">${escapeHtml(o.name)}${o.zeit ? `<span class="af-time">${escapeHtml(o.zeit)}</span>` : ''}</div>
+          ${o.typ ? `<div class="af-ort-typ">${escapeHtml(o.typ)}</div>` : ''}
+          ${o.text ? `<div class="af-ort-x">${ausflugInline(o.text)}</div>` : ''}
+          ${o.adresse ? `<div class="af-ort-a">${ICON.locationDot} ${escapeHtml(o.adresse)}</div>` : ''}
+          <div class="af-ort-btns"><a class="btn" href="${mapsSearchUrl(o)}" target="_blank" rel="noopener">Karte</a><a class="btn" href="${mapsRouteUrl(o)}" target="_blank" rel="noopener">Route</a>${o.link && /^https?:/.test(o.link) ? `<a class="btn" href="${escapeHtml(o.link)}" target="_blank" rel="noopener">Website</a>` : ''}</div>
+        </div></div>`).join('')}
+    </section>` : ''}
+    ${(a.infos||[]).map(s=>`<section class="pg-card pg-pad af-sec"><div class="af-h">${escapeHtml(s.title)}</div>${ausflugMdToHtml(s.md)}</section>`).join('')}
+    ${packHtml}
+    ${(a.links||[]).length ? `<section class="pg-card pg-pad af-sec"><div class="af-h">Links</div>${a.links.map(l=>`<a class="af-link" href="${escapeHtml(l.url)}" target="_blank" rel="noopener">${ICON.link} ${escapeHtml(l.title)}</a>`).join('')}</section>` : ''}`;
 }
 
 /* ----- Bucket-List: Ort, Datum, Foto ----- */
@@ -3623,6 +4026,7 @@ function formatDateRangeDe(dateFrom, dateTo){
   if(!dateFrom && !dateTo) return 'Datum offen';
   if(dateFrom && !dateTo) return formatDateDe(dateFrom);
   if(!dateFrom && dateTo) return formatDateDe(dateTo);
+  if(dateFrom===dateTo) return formatDateDe(dateFrom);
   return formatDateDe(dateFrom)+' – '+formatDateDe(dateTo);
 }
 function renderTripDurationInfo(trip){
@@ -3805,6 +4209,8 @@ async function renderHomeDashboard(){
         </div>
         ${addTripKind()==='we' ? '<p class="hint-text" style="margin:0 0 6px;">Tipp: Wähl den Freitag – das Bis-Datum setzt sich auf Sonntag.</p>' : ''}
         <p class="hint-text" style="margin-bottom:0;">${addTripKind()==='tag' ? 'Danach planst du den Tag im Tagesplaner, mit Restaurants, Budget und Tagebuch.' : 'Alles Weitere (Unterkunft, Mitreisende, Unterlagen usw.) trägst du direkt danach auf der Reiseseite ein.'}</p>
+        <div class="af-or"><span>oder</span></div>
+        ${renderAusflugUploadButton('Ausflugsplan (.md) hochladen')}
         <div class="modal-actions-centered">
           <button type="button" class="btn btn-add" data-action="confirm-add-trip-quick">Anlegen</button>
           <button type="button" class="btn" data-action="cancel-add-trip">Abbrechen</button>
@@ -4366,17 +4772,48 @@ function discardDraftTrip(){
 }
 const DEST_KEYWORDS = {
   kapverde: ['Kap Verde','Kapverde','Cabo Verde','Sal','Praia','Santiago','Boa Vista','Mindelo'],
-  azoren: ['Azoren','Azores','Ponta Delgada','São Miguel','Sao Miguel','Terceira','Pico','Faial'],
-  madeira: ['Madeira','Funchal'],
+  azoren: ['Azoren','Azores','Ponta Delgada','São Miguel','Sao Miguel','Terceira','Pico','Faial','Horta','Angra do Heroísmo','Praia da Vitória'],
+  madeira: ['Madeira','Funchal','Porto Santo'],
   norwegen: ['Norwegen','Norway','Oslo','Bergen','Norwegian'],
   faeroeer: ['Färöer','Faröer','Faroe','Tórshavn','Torshavn'],
   island: ['Island','Iceland','Reykjavik','Reykjavík'],
-  kanaren: ['Kanaren','Canary','Gran Canaria','Teneriffa','Tenerife','Lanzarote','Fuerteventura','Las Palmas'],
+  kanaren: ['Kanaren','Kanarische Inseln','Canary','Canarias','Gran Canaria','Teneriffa','Tenerife','Lanzarote','Fuerteventura','Las Palmas','Santa Cruz de Tenerife','Arrecife','La Palma','Santa Cruz de La Palma','La Gomera','San Sebastián de La Gomera','El Hierro','Puerto del Rosario'],
   sardinien: ['Sardinien','Sardinia','Cagliari','Alghero','Olbia'],
   kreta: ['Kreta','Crete','Heraklion','Chania']
 };
 const KNOWN_AIRLINES = ['Lufthansa','TAP Portugal','TAP Air','TAP','AIDA','Condor','Eurowings','Ryanair','easyJet','SAS','Norwegian Air','Icelandair','Swiss','Austrian Airlines','KLM','Air France','Vueling','Binter Canarias'];
 const MONTH_ABBR = {jan:1,feb:2,mar:3,mär:3,maer:3,apr:4,may:5,mai:5,jun:6,jul:7,aug:8,sep:9,oct:10,okt:10,nov:11,dec:12,dez:12};
+/* Reiseführer im Text einer Unterlage finden: ganze Wörter, Groß-/Kleinschreibung wie im Ortsnamen,
+   nach Anzahl der Treffer sortiert. Bei Schiffsreisen zählen die Häfen des Reiseverlaufs. */
+const DEST_TEXT_AMBIGUOUS = new Set(['Norwegian','Sal','Santiago','Island','Pico','Canary']);
+const KW_RE_CACHE = {};
+function kwRegex(kw){
+  if(!KW_RE_CACHE[kw]){ const esc = kw.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'); KW_RE_CACHE[kw] = new RegExp('(?<![\\p{L}\\p{N}])(?:'+esc+'|'+esc.toUpperCase()+')(?![\\p{L}])','gu'); }
+  KW_RE_CACHE[kw].lastIndex = 0; return KW_RE_CACHE[kw];
+}
+function destIdsForPlace(place){
+  if(!place) return [];
+  return Object.keys(DEST_KEYWORDS).filter(id=>destinations.some(d=>d.id===id) && DEST_KEYWORDS[id].some(kw=>kwRegex(kw).test(place)));
+}
+function matchDestsInText(text, ports){
+  const score = {};
+  const portIds = new Set();
+  (ports||[]).forEach(p=>{ if(!p.sea && p.port) destIdsForPlace(p.port).forEach(id=>{ portIds.add(id); score[id] = (score[id]||0) + 5; }); });
+  Object.keys(DEST_KEYWORDS).forEach(id=>{
+    if(!destinations.some(d=>d.id===id)) return;
+    DEST_KEYWORDS[id].forEach(kw=>{ if(DEST_TEXT_AMBIGUOUS.has(kw)) return; const m = String(text||'').match(kwRegex(kw)); if(m) score[id] = (score[id]||0) + m.length; });
+  });
+  let ids = Object.keys(score).filter(id=>score[id] > 0);
+  if(portIds.size) ids = ids.filter(id=>portIds.has(id));
+  return ids.sort((a,b)=>score[b]-score[a]).slice(0,3);
+}
+/* Buchungsnummer: muss eine Ziffer enthalten und in Großbuchstaben stehen (sonst wird z. B. „verwenden.“ erkannt) */
+function findBookingCode(text){
+  const re = /(?:Buchungs(?:nummer|code|-?Nr\.?)|Vorgangs(?:nummer|-?Nr\.?)|Reservierungsnummer|Bestätigungsnummer|Reisenummer|Booking (?:number|reference)|Confirmation number)\s*[:.\-]?\s*([A-Z0-9][A-Z0-9\-\/]{3,18})/gi;
+  let m;
+  while((m = re.exec(String(text||'')))){ const c = m[1].replace(/[.\-\/]+$/,''); if(/\d/.test(c) && c===c.toUpperCase() && c.length>=4) return c; }
+  return '';
+}
 function findMatchingDestination(text){
   if(!text) return null;
   const t = text.trim().toLowerCase();
@@ -4557,12 +4994,7 @@ function parseBookingText(text){
     result.dateFrom = dateMatches[0];
     result.dateTo = dateMatches[dateMatches.length-1];
   }
-  Object.keys(DEST_KEYWORDS).forEach(id=>{
-    if(DEST_KEYWORDS[id].some(kw=>text.toLowerCase().includes(kw.toLowerCase())) && destinations.find(d=>d.id===id)){
-      result.matchedDestIds.push(id);
-    }
-  });
-  result.matchedDestIds = result.matchedDestIds.slice(0,3);
+  result.matchedDestIds = matchDestsInText(text, []);
   const flightMatch = text.match(/\b([A-Z]{2})\s?(\d{2,4})\b/);
   const airlineMatch = KNOWN_AIRLINES.find(a=>text.toLowerCase().includes(a.toLowerCase()));
   const codeMatch = text.match(/(?:Buchungscode|Booking\s*(?:reference|code)|PNR|Bestätigungsnummer|Confirmation(?:\s*number)?)[:\s]+([A-Z0-9]{5,8})/i);
@@ -4642,7 +5074,7 @@ function renderTrip(){
     ['reisedaten',ICON.calendar,'Reisedaten'],['tagesplaner',ICON.calendarDays,'Tagesplaner'],['unterlagen',ICON.ticket,'Unterlagen'],
     ['budget',ICON.wallet,'Budget'],['tagebuch',ICON.book,'Tagebuch'],['bilder',ICON.camera,'Bilder'],
     ['magazin',ICON.bookOpen,'Reisemagazin'],['ideen',ICON.lightbulb,'Ideen &amp; Planung'],['bucket',ICON.listCheck,'Bucket-Liste'],
-    ['unterkuenfte',ICON.suitcase,'Unterkünfte'],['restaurants',ICON.utensils,'Restaurants']
+    ['unterkuenfte',ICON.suitcase,'Unterkünfte'],['restaurants',ICON.utensils,'Restaurants'],['infos',ICON.locationDot,'Infos &amp; Orte']
   ];
   const activeTab = tabs.find(([key])=>key===state.tripTab) || tabs[0];
 
@@ -4658,6 +5090,7 @@ function renderTrip(){
   else if(state.tripTab==='bucket') content = renderTripBucketlistSection(trip);
   else if(state.tripTab==='unterkuenfte') content = renderTripStaysTab(trip);
   else if(state.tripTab==='restaurants') content = renderTripRestaurantsTab(trip);
+  else if(state.tripTab==='infos') content = renderTripInfosTab(trip);
   if(state.docReview) content = renderDocReview(trip) + content;
 
   const draftBanner = state.isDraftTrip ? `
@@ -4725,6 +5158,10 @@ function renderTripReisedatenTab(trip){
       <p class="hint-text" style="margin:6px 0 0;">Flüge, Hotel oder Kreuzfahrt, Bordkarten: PDF, Word oder Screenshot. Du siehst vorher, was erkannt wurde.</p>
       <input type="file" id="booking-file-input" accept=".pdf,.docx,image/*" style="display:none">
       ${(()=>{ const files = tripStoredFiles(trip); return files.length ? `<div class="bk-kicker" style="margin-top:12px;">Oder bereits gespeicherte Unterlage auswerten</div><div class="poi-search-row" style="margin-top:6px;"><select class="input" id="scan-existing-sel" style="flex:1;min-width:0;">${files.map(f=>`<option value="${f.id}">${escapeHtml(f.label)}</option>`).join('')}</select><button type="button" class="btn" data-action="scan-existing" data-ctx="booking">Auswerten</button></div>` : ''; })()}
+    </div>
+    <div class="pg-card pg-pad booking-import">
+      ${renderAusflugUploadButton(trip.ausflug ? 'Ausflugsplan aktualisieren (.md)' : 'Ausflugsplan einlesen (.md)', trip.id)}
+      <p class="hint-text" style="margin:6px 0 0;">${trip.ausflug ? `Eingelesen: ${escapeHtml(trip.ausflug.fileName||'Ausflugsplan')}. Orte, Tipps und Packliste findest du unter <button type="button" class="link-btn" data-action="switch-trip-tab" data-tab="infos">Infos &amp; Orte</button>.` : 'Für Tages- und Wochenendausflüge: füllt Tagesplan, Restaurants, Budget, Unterkunft und Packliste.'}</p>
     </div>
     <div class="field-group">
       <label class="field-label">Reiseziel</label>
@@ -4970,6 +5407,7 @@ function getRouteDays(route){
   return route.text.split('\n').map(l=>l.trim()).filter(Boolean).map((line,i)=>({label:'Zeile '+(i+1), place:'', text:line}));
 }
 function renderDayImportPanel(trip){
+  if(!state.showDayImport && !(trip.destIds||[]).some(id=>destinations.some(d=>d.id===id))) return '';
   if(!state.showDayImport){
     return `<button type="button" class="btn pg-add-btn" data-action="toggle-day-import" style="margin-top:12px;">${ICON.download} Route aus dem Reiseführer übernehmen</button>`;
   }
@@ -5066,7 +5504,7 @@ function renderTripTagesplanerTab(trip){
     const resv = tripReservationsOn(trip, iso);
     const port = portForDay(trip, iso);
     const extras = [
-      port ? `<span class="dchip dchip-port">${port.sea ? '🌊 Seetag' : '⚓ '+escapeHtml(port.port)+(portTimes(port) ? ' '+escapeHtml(portTimes(port)) : '')}</span>` : '',
+      port ? `<span class="dchip dchip-port">${port.sea ? '🌊 Seetag' : (day.ort===port.port ? '⚓ '+escapeHtml(portTimes(port).includes('–') ? 'Liegezeit '+portTimes(port) : (portTimes(port) || 'Hafentag')) : '⚓ '+escapeHtml(port.port)+(portTimes(port) ? ' '+escapeHtml(portTimes(port)) : ''))}</span>` : '',
       stay ? `<span class="dchip">${stay.kind==='schiff' ? '🛳' : '🛏'} ${escapeHtml(stay.name)}</span>` : '',
       meals.length ? `<span class="dchip dchip-meal">🍽 ${meals.map(m=>MEAL_LABEL[m]).join(', ')} inklusive</span>` : '',
       ...resv.map(r=>`<span class="dchip dchip-res">📅 ${r.time ? escapeHtml(r.time)+' ' : ''}${escapeHtml(r.name)}</span>`)
@@ -5076,7 +5514,7 @@ function renderTripTagesplanerTab(trip){
       <div class="rday-card" data-action="edit-day" data-id="${day.id}">
         <div class="rday-num">Tag ${idx+1} · ${dateLabel}${isToday ? ' <span class="rday-today">Heute</span>' : ''}<span class="rday-edit">${ICON.pen}</span></div>
         ${day.ort ? `<div class="rday-title">${escapeHtml(day.ort)}</div>` : ''}
-        ${day.plan ? `<div class="rday-text">${renderGuideCalloutText(day.plan)}</div>` : '<div class="rday-empty">Noch nichts geplant – antippen zum Planen.</div>'}
+        ${day.plan ? `<div class="rday-text">${renderDayPlanText(day.plan)}</div>` : '<div class="rday-empty">Noch nichts geplant – antippen zum Planen.</div>'}
         ${extras ? `<div class="dchips">${extras}</div>` : ''}
       </div>
     </div>`;
@@ -8650,6 +9088,7 @@ async function applyMarkdownV3(text, fileName){
 }
 
 async function onGuideMarkdownSelected(file){
+  try{ const peek = await readTextFile(file); if(isAusflugMd(peek)){ showToast('Das ist ein Ausflugsplan. Lies ihn bei einer Reise unter „Reisedaten“ oder beim Anlegen einer neuen Reise ein.'); return; } }catch(e){}
   try{
     const text = await file.text();
     if(!text.trim()){ showToast('Aus dieser Datei konnte kein Text extrahiert werden.'); return; }
@@ -9421,6 +9860,28 @@ async function onAppClick(e){
     case 'go-zielauswahl': goToZielauswahl(); break;
     case 'new-trip': state.showAddTrip = true; render(); break;
     case 'cancel-add-trip': state.showAddTrip = false; state.addTripType = null; state.addTripDraft = null; render(); break;
+    case 'ausflug-upload': {
+      const tripId = el.dataset.trip || null;
+      const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.md,.markdown,.txt,text/markdown,text/plain'; inp.style.display = 'none';
+      inp.addEventListener('change', async ()=>{ const f = inp.files && inp.files[0]; inp.remove(); if(f) await importAusflugFile(f, tripId); });
+      document.body.appendChild(inp); inp.click(); break;
+    }
+    case 'ausflug-pack-toggle': {
+      const trip = trips.find(t=>t.id===state.tripId); const p = (trip.packing||[]).find(x=>x.id===el.dataset.id);
+      if(p){ p.checked = !!el.checked; await saveTrips(); render(); } break;
+    }
+    case 'ausflug-pack-del': {
+      const trip = trips.find(t=>t.id===state.tripId); trip.packing = (trip.packing||[]).filter(x=>x.id!==el.dataset.id); await saveTrips(); render(); break;
+    }
+    case 'ausflug-pack-add': {
+      const trip = trips.find(t=>t.id===state.tripId); const inp = document.getElementById('ausflug-pack-new'); const v = inp ? inp.value.trim() : '';
+      if(!v) break; (trip.packing = trip.packing||[]).push({id:genId(), text:v, checked:false, src:'own'}); await saveTrips(); render(); break;
+    }
+    case 'ausflug-apply-days': {
+      const trip = trips.find(t=>t.id===state.tripId); const r = ausflugApplyDays(trip); await saveTrips();
+      if(r.pending) showToast('Leg zuerst unter „Reisedaten“ das Datum fest.'); else { showToast(ausflugReport({days:r.set, kept:r.kept})); await switchTripTab('tagesplaner'); }
+      break;
+    }
     case 'add-trip-type': {
       const g = (id)=>{ const x = document.getElementById(id); return x ? x.value : ''; };
       state.addTripDraft = {dest:g('new-trip-dest'), from:g('new-trip-datefrom'), to:g('new-trip-dateto')};
