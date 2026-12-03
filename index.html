@@ -864,7 +864,16 @@
 .af-ort-a{margin-top:4px;font-size:12px;color:var(--ink-muted);display:flex;gap:4px;align-items:center;}
 .af-ort-a svg{width:12px;height:12px;flex:0 0 12px;}
 .af-ort-btns{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap;}
-.af-ort-btns .btn{padding:5px 10px;font-size:12px;text-decoration:none;}
+.af-ort-btns .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:6px 12px;font-size:12px;line-height:1.2;text-decoration:none;}
+.af-ort-btns .btn svg{width:13px;height:13px;flex:none;}
+.af-map{height:260px;border-radius:14px;overflow:hidden;margin:8px 0 10px;background:var(--surface-alt);z-index:0;}
+.af-route-btn{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;text-decoration:none;}
+.af-route-btn svg{width:14px;height:14px;}
+.af-pin{background:none;border:none;}
+.lb-pager{display:flex;align-items:center;justify-content:center;gap:12px;margin-bottom:8px;font-weight:600;}
+.lb-pager .btn{min-width:44px;justify-content:center;font-size:18px;padding:4px 12px;}
+.lb-pager .btn[disabled]{opacity:.35;}
+.af-pin span{display:flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:50%;background:var(--navy);color:#fff;font-weight:700;font-size:13px;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.35);}
 .af-pack{display:flex;flex-direction:column;}
 .af-pack-item{display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid var(--border);cursor:pointer;}
 .af-pack-item input{width:18px;height:18px;accent-color:var(--green);flex:0 0 18px;}
@@ -2495,6 +2504,77 @@ function parseGuideRestaurants(md){
   }
   return out;
 }
+/* Lokale aus „Essen & Einkehren“ – für Markdown v2 (Fließtext mit **Namen**) und für bereits gespeicherte Reiseführer-Texte */
+function parseGuideRestaurantsLoose(text){
+  const out = [];
+  let lines = String(text||'').split('\n');
+  // Rohdatei: nur das Regionen-Kapitel lesen
+  if(lines.some(l=>/^##\s/.test(l))){
+    const start = lines.findIndex(l=>/^##\s/.test(l) && /regionen/i.test(l));
+    if(start < 0) return out;
+    const end = lines.findIndex((l,i)=>i>start && /^##\s/.test(l));
+    lines = lines.slice(start+1, end < 0 ? undefined : end);
+  }
+  let region = '', inEat = false;
+  const clean = (t)=>t.replace(/\*\*/g,'').replace(/\s+/g,' ').trim();
+  const sentences = (p)=>p.split(/(?<=[.!?;])\s+(?=[A-ZÄÖÜ„*])/);
+  for(const raw of lines){
+    const line = raw.trim();
+    if(!line) continue;
+    const head = line.match(/^(?:###SUBHEAD###|#{3,4}\s+)(.*)$/) || line.match(/^\*\*([^*]+)\*\*$/);
+    if(head){
+      const h = head[1].replace(/\{#[^}]*\}/,'').trim();
+      if(/\s[—–]\s/.test(h) && !/essen/i.test(h)){ region = h.split(/\s[—–]\s/)[0].trim(); inEat = false; continue; }
+      inEat = /essen\s*(&|und)\s*einkehren|^essen\s*&\s*trinken$|^lokale$|^restaurants$/i.test(h);
+      continue;
+    }
+    if(!inEat) continue;
+    if(/^(>|📍|📷|(?:💡|🤫|⚠️?|⭐)|(?:GEHEIMTIPP|TIPP|ACHTUNG|HINWEIS|BEST OF)\b)/i.test(line)) continue;   // Hinweiskästen sind keine Lokale
+    const li = line.match(/^(?:[-*•]|\d+\.)\s+\*\*(.+?)\*\*\s*(?:\(([^)]*)\))?\s*[:–-]?\s*(.*)$/);
+    if(li){ out.push({name:li[1].trim(), address:(li[2]||'').trim(), text:clean(li[3]||''), region}); continue; }
+    // Fließtext: jeder **Name** ist ein Lokal, Text = der Satz, in dem er steht
+    const names = [...line.matchAll(/\*\*([^*]{2,60})\*\*/g)].map(m=>m[1].trim()).filter(n=>!/[:]$/.test(n));
+    const sents = sentences(line);
+    names.forEach(n=>{
+      if(out.some(o=>normName(o.name)===normName(n))) return;
+      const sent = sents.find(x=>x.includes('**'+n+'**')) || line;
+      out.push({name:n, address:'', text:clean(sent), region});
+    });
+  }
+  return out;
+}
+/* Ältere Reiseführer ohne Restaurant-Liste: Lokale einmalig aus dem gespeicherten Regionen-Text holen */
+function ensureGuideRestaurants(destId){
+  const dd = destDataCache[destId];
+  if(!dd || dd.guideRestScanned || !dd.guide) return;
+  if((dd.restaurants||[]).some(r=>r.src==='guide')){ dd.guideRestScanned = true; return; }
+  const txt = dd.guide.regions || '';
+  const list = txt ? parseGuideRestaurantsLoose(txt) : [];
+  dd.guideRestScanned = true;
+  if(list.length) mergeGuideRestaurants(dd, list);
+  saveDestData(destId).catch(()=>{});
+}
+/* Gruppe für die Restaurant-Liste: Restaurant, Café, Bar, Imbiss & Sonstiges */
+const REST_CATS = [['restaurant','🍽 Restaurants'],['cafe','☕ Cafés & Konditoreien'],['bar','🍸 Bars'],['other','🥨 Imbiss & Sonstiges']];
+function restCategory(r){
+  const c = (r.cuisine||'').toLowerCase(), n = (r.name||'').toLowerCase(), t = (r.text||'').toLowerCase();
+  const CAFE = /(café|cafe|caffè|kaffee|konditorei|bäckerei|backhaus|pastelaria|patisserie|pâtisserie|confeitaria|eiscafé|gelateria|teehaus|tea ?house|coffee|kaffeehaus|bakery)/;
+  const BAR = /(\bbar\b|\bbars\b|\bpub\b|kneipe|weinbar|cocktail|poncha|taberna de vinho|tapasbar|biergarten|brauerei|lounge)/;
+  const REST = /(restaurant|restaurante|ristorante|gasthaus|gaststätte|wirtshaus|taverne|taverna|tavern|trattoria|osteria|bistro|grill|steakhouse|pizzeria|brasserie|marisqueira|churrasqueira|fisch|seafood|wirtschaft|stube|stüble|gasthof|küche)/;
+  const SNACK = /(imbiss|snack|kiosk|food ?truck|street ?food|take ?away|döner|bratwurst)/;
+  for(const s of [c, n]){
+    if(!s) continue;
+    if(CAFE.test(s) && !/restaurant|gasthaus|taverne/.test(s)) return 'cafe';
+    if(BAR.test(s) && !REST.test(s)) return 'bar';
+    if(REST.test(s)) return 'restaurant';
+    if(SNACK.test(s)) return 'other';
+  }
+  if(/poncha-?theke|weinbar|cocktailbar/.test(t)) return 'bar';
+  if(/^(konditorei|café|kaffeehaus)/.test(t) || /kuchentheke/.test(t)) return 'cafe';
+  if(REST.test(t) || /(espetada|gericht|portionen|lamm|fisch des tages|degenfisch|menü|speisekarte|reservier)/.test(t)) return 'restaurant';
+  if(SNACK.test(t)) return 'other';
+  return r.src==='osm' ? (/cafe/.test(c) ? 'cafe' : 'restaurant') : 'other';
+}
 function mergeGuideRestaurants(dd, list){
   dd.restaurants = Array.isArray(dd.restaurants) ? dd.restaurants : [];
   const old = dd.restaurants.filter(r=>r.src==='guide');
@@ -2514,7 +2594,7 @@ function restMapsUrl(r, destName){
 function renderRestRow(r, opt){
   // opt: {destName, tripStatus, ctx:'dest'|'trip', destId, open}
   const st = opt.tripStatus || null;
-  const meta = [r.cuisine, PRICE_LEVELS[r.price]||'', r.src==='osm' ? 'OpenStreetMap' : (r.src==='guide' ? 'Reiseführer' : '')].filter(Boolean).join(' · ');
+  const meta = [r.cuisine, opt.regionHint||'', PRICE_LEVELS[r.price]||'', r.src==='osm' ? 'OpenStreetMap' : (r.src==='guide' && !opt.regionHint ? 'Reiseführer' : '')].filter(Boolean).join(' · ');
   const statusChip = st && st.status ? (()=>{ const s = REST_STATUS.find(x=>x[0]===st.status); let t = s[2]+' '+s[1];
       if(st.status==='reserviert' && st.date) t += ' ' + fmtShortDate(st.date) + (st.time ? ' ' + st.time : '');
       if(st.status==='besucht' && st.rating) t = '✓ ' + '★'.repeat(st.rating);
@@ -2645,6 +2725,7 @@ async function osmRestSearch(ctx){
 }
 function renderDestRestaurantsTab(dd){
   const dest = getCurrentDest();
+  ensureGuideRestaurants(dest.id);
   const list = Array.isArray(dd.restaurants) ? dd.restaurants : [];
   const groups = groupRestaurants(list);
   const openSet = state.restGroupsOpen || [];
@@ -2668,6 +2749,7 @@ function renderDestRestaurantsTab(dd){
 function tripRestaurantEntries(trip){
   ensureTripStays(trip);
   const out = [];
+  trip.destIds.forEach(id=>ensureGuideRestaurants(id));
   trip.destIds.forEach(id=>{
     const dd = destDataCache[id], dest = destinations.find(d=>d.id===id);
     if(!dd || !dest) return;
@@ -2684,23 +2766,18 @@ function renderTripRestaurantsTab(trip){
   const counts = {alle:entries.length, gemerkt:0, reserviert:0, besucht:0};
   entries.forEach(e=>{ const s = stOf(e); if(s && s.status) counts[s.status]++; });
   const chips = `<div class="pg-chips">${['alle','gemerkt','reserviert','besucht'].map(k=>`<button type="button" class="gch-chip ${f===k?'active':''}" data-action="rest-filter" data-f="${k}">${k==='alle'?'Alle':REST_STATUS.find(x=>x[0]===k)[1]} <span class="seg-n">${counts[k]}</span></button>`).join('')}</div>`;
-  const row = (e)=>renderRestRow(e.r, {destName:e.destName, ctx:'trip', destId:e.destId, tripStatus:stOf(e)});
+  const row = (e)=>renderRestRow(e.r, {destName:e.destName, ctx:'trip', destId:e.destId, tripStatus:stOf(e), regionHint: e.r.src==='ausflug' ? '' : (trip.destIds.length>1 ? e.destName+' · ' : '')+(e.r.region||'')});
   let body = '';
-  if(f==='alle'){
-    const mine = entries.filter(e=>{ const s = stOf(e); return s && s.status; });
-    const groups = [];
-    entries.forEach(e=>{ let x = groups.find(y=>y.name===e.group); if(!x){ x = {name:e.group, items:[]}; groups.push(x); } x.items.push(e); });
+  const sel = f==='alle' ? entries : entries.filter(e=>{ const s = stOf(e); return s && s.status===f; });
+  if(f==='reserviert') sel.sort((a,b)=>((stOf(a).date||'')+(stOf(a).time||'')).localeCompare((stOf(b).date||'')+(stOf(b).time||'')));
+  if(!sel.length) body = '<p class="empty-state">Noch keine Restaurants in dieser Liste.</p>';
+  else {
+    const groups = REST_CATS.map(([k,label])=>({key:'cat:'+k, name:label, items:sel.filter(e=>restCategory(e.r)===k)})).filter(g=>g.items.length);
     const openSet = state.restGroupsOpen || [];
-    body = `${mine.length ? `<h3 class="section-title">Meine Auswahl</h3><div class="pg-card">${mine.map(row).join('')}</div>` : ''}
-      ${groups.length ? `<h3 class="section-title">${mine.length ? 'Alle Restaurants' : 'Restaurants'}</h3>` : ''}
-      ${groups.map(g=>{ const isOpen = openSet.includes(g.name) || groups.length===1;
-        return `<div class="pg-card lgroup ${isOpen?'open':''}" data-search-group>
-          <button type="button" class="lgroup-head" data-action="rest-group-toggle" data-key="${escapeHtml(g.name)}"><span class="lgroup-title">${escapeHtml(g.name)}</span><span class="lgroup-count">${g.items.length}</span><span class="gch-caret">${isOpen?'▾':'▸'}</span></button>
-          <div class="lgroup-body poi2-body">${g.items.map(row).join('')}</div></div>`; }).join('')}`;
-  } else {
-    const sel = entries.filter(e=>{ const s = stOf(e); return s && s.status===f; });
-    if(f==='reserviert') sel.sort((a,b)=>((stOf(a).date||'')+(stOf(a).time||'')).localeCompare((stOf(b).date||'')+(stOf(b).time||'')));
-    body = sel.length ? `<div class="pg-card">${sel.map(row).join('')}</div>` : '<p class="empty-state">Noch keine Restaurants in dieser Liste.</p>';
+    body = groups.map(g=>{ const isOpen = openSet.includes(g.key) || groups.length===1 || sel.length<=10 || f!=='alle';
+      return `<div class="pg-card lgroup ${isOpen?'open':''}" data-search-group>
+        <button type="button" class="lgroup-head" data-action="rest-group-toggle" data-key="${escapeHtml(g.key)}"><span class="lgroup-title">${escapeHtml(g.name)}</span><span class="lgroup-count">${g.items.length}</span><span class="gch-caret">${isOpen?'▾':'▸'}</span></button>
+        <div class="lgroup-body poi2-body">${g.items.map(row).join('')}</div></div>`; }).join('');
   }
   const firstDest = trip.destIds.map(id=>destCacheOrNull(id)).find(Boolean);
   return `
@@ -3135,6 +3212,10 @@ const TRIP_TYPE_ICON = {'Städtetrip':'🏙️','Rundreise':'🚗','Strandurlaub
 const TRIP_TYPE_SHORT = {'Wochenendtrip':'Wochenende'};
 function addTripKind(){ const t = state.addTripType || 'Städtetrip'; return t==='Tagesausflug' ? 'tag' : t==='Wochenendtrip' ? 'we' : 'reise'; }
 function isShortTrip(t){ return t && (t.type==='Tagesausflug' || t.type==='Wochenendtrip'); }
+/* Ein Tag: Tagesausflug oder gleiches Von- und Bis-Datum */
+function isDayTrip(t){ return !!t && (t.type==='Tagesausflug' || (!!t.dateFrom && t.dateFrom===t.dateTo)); }
+/* „Ausflugsplan“ bei Tagesausflügen, sonst „Urlaubsplan“ (gleiches .md-Format) */
+function planLabel(t){ return isDayTrip(t) ? 'Ausflugsplan' : 'Urlaubsplan'; }
 const HIDDEN_TABS_FOR = {Tagesausflug:['unterkuenfte','bucket','ideen'], Wochenendtrip:['bucket']};
 function tabHiddenFor(trip, key){ return ((HIDDEN_TABS_FOR[trip.type])||[]).includes(key); }
 
@@ -3541,7 +3622,7 @@ async function importAusflugFile(file, tripId){
   if(isNew){
     const name = data.meta.titel || data.meta.ziel || file.name.replace(/\.md$/i,'');
     const matchedDest = findMatchingDestination(data.meta.ziel || name);
-    trip = {id:genId(), dateFrom:null, dateTo:null, buchungsdatum:null, hotelName:'', type:'Tagesausflug', companions:'', destIds: matchedDest ? [matchedDest.id] : [], destName:name,
+    trip = {id:genId(), dateFrom:null, dateTo:null, buchungsdatum:null, hotelName:'', type:(state.showAddTrip && state.addTripType) || 'Tagesausflug', companions:'', destIds: matchedDest ? [matchedDest.id] : [], destName:name,
       documents:[], travelDocs:[], tickets:[], activityTickets:[], diary:[], photoIds:[], dayPlan:[], budget:[], photoDayAssignments:{}, coverPhotoId:null};
     trips.push(trip);
     if(matchedDest) await loadDestData(matchedDest.id);
@@ -3596,6 +3677,41 @@ function renderDayPlanText(plan){
 }
 function mapsSearchUrl(o){ const la = ausflugNum(o.lat), ln = ausflugNum(o.lng); return la!==null && ln!==null ? `https://www.google.com/maps/search/?api=1&query=${la},${ln}` : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent((o.name||'')+' '+(o.adresse||''))}`; }
 function mapsRouteUrl(o){ const la = ausflugNum(o.lat), ln = ausflugNum(o.lng); return la!==null && ln!==null ? `https://www.google.com/maps/dir/?api=1&destination=${la},${ln}` : `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent((o.name||'')+' '+(o.adresse||''))}`; }
+/* Karte mit allen Orten des Plans (Reihenfolge = Besuchsreihenfolge) */
+function ausflugMapPoints(orte){ return (orte||[]).map((o,i)=>({o, i, lat:ausflugNum(o.lat), lng:ausflugNum(o.lng)})).filter(p=>p.lat!==null && p.lng!==null); }
+function ausflugRouteUrl(orte){
+  const pts = ausflugMapPoints(orte).slice(0, 10);
+  return pts.length >= 2 ? 'https://www.google.com/maps/dir/' + pts.map(p=>p.lat.toFixed(5)+','+p.lng.toFixed(5)).join('/') : '';
+}
+function renderAusflugMapCard(orte){
+  const pts = ausflugMapPoints(orte);
+  if(!pts.length) return '';
+  const url = ausflugRouteUrl(orte), n = ausflugMapPoints(orte).length;
+  return `<section class="pg-card pg-pad af-sec af-map-sec"><div class="af-h">Karte</div>
+    <div id="af-map" class="af-map" aria-label="Karte mit allen Orten"></div>
+    ${url ? `<a class="btn af-route-btn" href="${url}" target="_blank" rel="noopener">${ICON.locationDot} Ganze Route in Google Maps${n > 10 ? ' (erste 10 Orte)' : ''}</a>` : ''}
+  </section>`;
+}
+let afMapInst = null;
+function initAusflugMap(){
+  const el = document.getElementById('af-map');
+  if(afMapInst){ try{ afMapInst.remove(); }catch(e){} afMapInst = null; }
+  if(!el || typeof L==='undefined') return;
+  const trip = trips.find(t=>t.id===state.tripId);
+  const pts = ausflugMapPoints(trip && trip.ausflug ? (trip.ausflug.orte||[]).filter(o=>o.name) : []);
+  if(!pts.length) return;
+  afMapInst = L.map(el, {attributionControl:true, scrollWheelZoom:false});
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:19, attribution:'© OpenStreetMap'}).addTo(afMapInst);
+  const latlngs = pts.map(p=>[p.lat, p.lng]);
+  if(latlngs.length > 1) L.polyline(latlngs, {color:'#C99A3E', weight:3, opacity:0.8, dashArray:'6 6'}).addTo(afMapInst);
+  pts.forEach(p=>{
+    const icon = L.divIcon({className:'af-pin', html:`<span>${p.i+1}</span>`, iconSize:[28,28], iconAnchor:[14,14]});
+    L.marker([p.lat, p.lng], {icon}).addTo(afMapInst).bindPopup(`<b>${escapeHtml(p.o.name)}</b>${p.o.zeit ? '<br>'+escapeHtml(p.o.zeit) : ''}<br><a href="${mapsSearchUrl(p.o)}" target="_blank" rel="noopener">In Maps öffnen</a>`);
+  });
+  if(latlngs.length === 1) afMapInst.setView(latlngs[0], 14);
+  else afMapInst.fitBounds(L.latLngBounds(latlngs).pad(0.15));
+  setTimeout(()=>{ try{ afMapInst && afMapInst.invalidateSize(); }catch(e){} }, 120);
+}
 function renderAusflugUploadButton(label, tripId){
   return `<button type="button" class="btn" data-action="ausflug-upload" ${tripId?`data-trip="${tripId}"`:''} style="width:100%;justify-content:center;">${ICON.file} ${label}</button>`;
 }
@@ -3610,11 +3726,10 @@ function renderTripInfosTab(trip){
       <div class="af-pack">${pack.map(p=>`<label class="af-pack-item ${p.checked?'done':''}"><input type="checkbox" data-action="ausflug-pack-toggle" data-id="${p.id}" ${p.checked?'checked':''}><span>${escapeHtml(p.text)}</span>${p.src!=='ausflug' ? `<button type="button" class="af-x" data-action="ausflug-pack-del" data-id="${p.id}" aria-label="Entfernen">×</button>` : ''}</label>`).join('')}</div>
       <div class="poi-search-row" style="margin-top:8px;"><input class="input" id="ausflug-pack-new" placeholder="Eigenen Eintrag ergänzen" style="flex:1;min-width:0;"><button type="button" class="btn" data-action="ausflug-pack-add">Hinzufügen</button></div>
     </section>`;
+  const plan = planLabel(trip);
   if(!a){
     return `
-      <div class="pg-intro"><p>Hier landen Orte, Verbindungen, Tipps und die Packliste aus einem Ausflugsplan (.md). Ideal für Tagesausflüge und Wochenenden.</p></div>
-      <div class="pg-card pg-pad" style="margin-bottom:14px;">${renderAusflugUploadButton('Ausflugsplan (.md) einlesen', trip.id)}
-        <p class="hint-text" style="margin:6px 0 0;">Tagesplan, Restaurants, Budget und Unterkunft werden direkt in die passenden Bereiche übernommen.</p></div>
+      <div class="pg-intro"><p>Hier landen Orte mit Karte, Verbindungen, Tipps und die Packliste aus einem ${plan} (.md). Einlesen kannst du ihn unter <button type="button" class="link-btn" data-action="switch-trip-tab" data-tab="reisedaten">Reisedaten</button>.</p></div>
       ${packHtml}`;
   }
   const m = a.meta || {};
@@ -3623,7 +3738,7 @@ function renderTripInfosTab(trip){
   const orte = (a.orte||[]).filter(o=>o.name);
   return `
     <section class="pg-card pg-pad af-head">
-      <div class="bk-kicker">Ausflugsplan</div>
+      <div class="bk-kicker">${plan}</div>
       <div class="af-title">${escapeHtml(m.titel || getTripDisplayName(trip))}</div>
       ${metaLine ? `<div class="af-meta">${escapeHtml(metaLine)}</div>` : ''}
       ${m.anreise ? `<div class="af-meta">🚗 ${escapeHtml(m.anreise)}</div>` : ''}
@@ -3632,6 +3747,7 @@ function renderTripInfosTab(trip){
         <button type="button" class="btn" data-action="ausflug-upload" data-trip="${trip.id}" style="padding:6px 10px;font-size:12px;">Aktualisieren</button></div>
     </section>
     ${pendingDays ? `<div class="callout callout-achtung" style="margin:12px 0;"><strong>Noch ohne Datum</strong><br>Leg unter „Reisedaten“ das Datum fest. Danach übernehme ich den Tagesplan.<br><button type="button" class="btn" data-action="ausflug-apply-days" style="margin-top:8px;">Tagesplan jetzt übernehmen</button></div>` : ''}
+    ${renderAusflugMapCard(orte)}
     ${orte.length ? `<section class="pg-card pg-pad af-sec"><div class="af-h">Orte</div>
       ${orte.map((o,i)=>`<div class="af-ort">
         <div class="af-ort-n">${i+1}</div>
@@ -3640,7 +3756,7 @@ function renderTripInfosTab(trip){
           ${o.typ ? `<div class="af-ort-typ">${escapeHtml(o.typ)}</div>` : ''}
           ${o.text ? `<div class="af-ort-x">${ausflugInline(o.text)}</div>` : ''}
           ${o.adresse ? `<div class="af-ort-a">${ICON.locationDot} ${escapeHtml(o.adresse)}</div>` : ''}
-          <div class="af-ort-btns"><a class="btn" href="${mapsSearchUrl(o)}" target="_blank" rel="noopener">Karte</a><a class="btn" href="${mapsRouteUrl(o)}" target="_blank" rel="noopener">Route</a>${o.link && /^https?:/.test(o.link) ? `<a class="btn" href="${escapeHtml(o.link)}" target="_blank" rel="noopener">Website</a>` : ''}</div>
+          <div class="af-ort-btns"><a class="btn" href="${mapsSearchUrl(o)}" target="_blank" rel="noopener">${ICON.locationDot} In Maps öffnen</a>${o.link && /^https?:/.test(o.link) ? `<a class="btn" href="${escapeHtml(o.link)}" target="_blank" rel="noopener">${ICON.link} Website</a>` : ''}</div>
         </div></div>`).join('')}
     </section>` : ''}
     ${(a.infos||[]).map(s=>`<section class="pg-card pg-pad af-sec"><div class="af-h">${escapeHtml(s.title)}</div>${ausflugMdToHtml(s.md)}</section>`).join('')}
@@ -3967,6 +4083,7 @@ window.addEventListener('popstate', ()=>{
 async function render(){
   const app = document.getElementById('app');
   if(worldMapInst){ try{ worldMapInst.remove(); }catch(e){} worldMapInst = null; }
+  if(afMapInst){ try{ afMapInst.remove(); }catch(e){} afMapInst = null; }
   const isDeepView = !!(state.destId || state.tripId || state.view==='recipe');
   if(isDeepView && appHistoryDepth===0){
     history.pushState({appDeep:true}, '', '');
@@ -4009,6 +4126,7 @@ async function render(){
   if(state.view==='trip'){
     app.innerHTML = renderTrip();
     setupLightboxPostRender();
+    if(state.tripTab==='infos') initAusflugMap();
     if(state.tripTab==='budget'){
       const trip = trips.find(t=>t.id===state.tripId);
       if(trip) computeBudgetGrandTotal(trip);
@@ -4270,7 +4388,11 @@ async function renderHomeDashboard(){
         ${addTripKind()==='we' ? '<p class="hint-text" style="margin:0 0 6px;">Tipp: Wähl den Freitag – das Bis-Datum setzt sich auf Sonntag.</p>' : ''}
         <p class="hint-text" style="margin-bottom:0;">${addTripKind()==='tag' ? 'Danach planst du den Tag im Tagesplaner, mit Restaurants, Budget und Tagebuch.' : 'Alles Weitere (Unterkunft, Mitreisende, Unterlagen usw.) trägst du direkt danach auf der Reiseseite ein.'}</p>
         <div class="af-or"><span>oder</span></div>
-        ${renderAusflugUploadButton('Ausflugsplan (.md) hochladen')}
+        ${addTripKind()==='tag' ? renderAusflugUploadButton('Ausflugsplan (.md) hochladen') : `
+          <button type="button" class="btn" data-action="new-trip-booking" style="width:100%;justify-content:center;">${ICON.file} Buchung hochladen</button>
+          <p class="hint-text" style="margin:4px 0 10px;">Buchungsbestätigung als PDF, Word oder Screenshot – Zeitraum, Hotel oder Schiff und Flüge werden übernommen.</p>
+          ${renderAusflugUploadButton('Urlaubsplan (.md) hochladen')}
+          <p class="hint-text" style="margin:4px 0 0;">Optional, falls du einen fertigen Urlaubsplan hast.</p>`}
         <div class="modal-actions-centered">
           <button type="button" class="btn btn-add" data-action="confirm-add-trip-quick">Anlegen</button>
           <button type="button" class="btn" data-action="cancel-add-trip">Abbrechen</button>
@@ -4818,6 +4940,22 @@ async function confirmAddTripQuick(){
   if(matchedDest) await loadDestData(matchedDest.id);
   await openTripDetail(trip.id, (type==='Tagesausflug' && dateFrom) ? 'tagesplaner' : 'reisedaten');
 }
+/* Neue Reise direkt aus einer Buchungsbestätigung: Reise anlegen, dann wie gewohnt prüfen und übernehmen */
+async function newTripFromBooking(file){
+  const v = (id)=>{ const el = document.getElementById(id); return el ? el.value.trim() : ''; };
+  const destName = v('new-trip-dest'), type = v('new-trip-type') || 'Städtetrip';
+  const matchedDest = destName ? findMatchingDestination(destName) : null;
+  const dateFrom = v('new-trip-datefrom'), dateTo = v('new-trip-dateto');
+  const trip = {id:genId(), dateFrom: dateFrom||null, dateTo: dateTo||dateFrom||null, buchungsdatum:null, hotelName:'', type, companions:'',
+    destIds: matchedDest ? [matchedDest.id] : [], destName,
+    documents:[], travelDocs:[], tickets:[], activityTickets:[], diary:[], photoIds:[], dayPlan:[], budget:[], photoDayAssignments:{}, coverPhotoId:null};
+  trips.push(trip);
+  state.isDraftTrip = true;
+  state.showAddTrip = false; state.addTripType = null; state.addTripDraft = null;
+  if(matchedDest) await loadDestData(matchedDest.id);
+  await openTripDetail(trip.id, 'reisedaten');
+  try{ await startDocReview(file, 'booking'); }catch(e){ showToast('Datei konnte nicht gelesen werden.'); }
+}
 async function saveDraftTrip(){
   state.isDraftTrip = false;
   state.pendingMascotMood = 'happy';
@@ -5217,30 +5355,35 @@ function renderTripReisedatenTab(trip){
   const tripTypes = TRIP_TYPES;
   const dropdownsHtml = renderGuideDropdowns(trip);
 
+  const dayTrip = isDayTrip(trip), plan = planLabel(trip);
+  const linkedDest = trip.destIds.map(id=>destinations.find(d=>d.id===id)).find(Boolean);
   return `
-    <div class="pg-card pg-pad booking-import">
+    ${dayTrip ? '' : `<div class="pg-card pg-pad booking-import">
       <button type="button" class="btn" data-action="trigger-booking-upload" style="width:100%;justify-content:center;">${ICON.file} Aus Buchungsunterlagen befüllen</button>
       <p class="hint-text" style="margin:6px 0 0;">Flüge, Hotel oder Kreuzfahrt, Bordkarten: PDF, Word oder Screenshot. Du siehst vorher, was erkannt wurde.</p>
       <input type="file" id="booking-file-input" accept=".pdf,.docx,image/*" style="display:none">
       ${(()=>{ const files = tripStoredFiles(trip); return files.length ? `<div class="bk-kicker" style="margin-top:12px;">Oder bereits gespeicherte Unterlage auswerten</div><div class="poi-search-row" style="margin-top:6px;"><select class="input" id="scan-existing-sel" style="flex:1;min-width:0;">${files.map(f=>`<option value="${f.id}">${escapeHtml(f.label)}</option>`).join('')}</select><button type="button" class="btn" data-action="scan-existing" data-ctx="booking">Auswerten</button></div>` : ''; })()}
-    </div>
+    </div>`}
     <div class="pg-card pg-pad booking-import">
-      ${renderAusflugUploadButton(trip.ausflug ? 'Ausflugsplan aktualisieren (.md)' : 'Ausflugsplan einlesen (.md)', trip.id)}
-      <p class="hint-text" style="margin:6px 0 0;">${trip.ausflug ? `Eingelesen: ${escapeHtml(trip.ausflug.fileName||'Ausflugsplan')}. Orte, Tipps und Packliste findest du unter <button type="button" class="link-btn" data-action="switch-trip-tab" data-tab="infos">Infos &amp; Orte</button>.` : 'Für Tages- und Wochenendausflüge: füllt Tagesplan, Restaurants, Budget, Unterkunft und Packliste.'}</p>
+      ${renderAusflugUploadButton(trip.ausflug ? `${plan} aktualisieren (.md)` : `${plan} einlesen (.md)`, trip.id)}
+      <p class="hint-text" style="margin:6px 0 0;">${trip.ausflug ? `Eingelesen: ${escapeHtml(trip.ausflug.fileName||plan)}. Orte, Tipps und Packliste findest du unter <button type="button" class="link-btn" data-action="switch-trip-tab" data-tab="infos">Infos &amp; Orte</button>.` : dayTrip ? 'Füllt Tagesplan, Orte, Restaurants, Budget und Packliste.' : 'Optional: füllt Tagesplan, Orte, Restaurants, Budget, Unterkunft und Packliste.'}</p>
     </div>
     <div class="field-group">
       <label class="field-label">Reiseziel</label>
-      <input class="input" data-trip-field="destName" value="${escapeHtml(trip.destName||'')}" placeholder="z.B. Kreta">
-      <p class="hint-text" style="margin-top:4px;margin-bottom:0;">Ein passender Reiseführer wird automatisch verknüpft, falls einer existiert.</p>
+      <input class="input" data-trip-field="destName" value="${escapeHtml(trip.destName || (linkedDest ? linkedDest.name : ''))}" placeholder="z.B. Kreta">
+      <p class="hint-text" style="margin-top:4px;margin-bottom:0;">${linkedDest ? `Verknüpfter Reiseführer: ${linkedDest.flag||''} ${escapeHtml(linkedDest.name)}` : 'Ein passender Reiseführer wird automatisch verknüpft, falls einer existiert.'}</p>
     </div>
-    <div class="field-group">
+    ${dayTrip ? `<div class="field-group">
+      <label class="field-label">Datum</label>
+      <input type="date" class="input" data-trip-field="dayDate" value="${trip.dateFrom||''}">
+    </div>` : `<div class="field-group">
       <label class="field-label">Von</label>
       <input type="date" class="input" data-trip-field="dateFrom" value="${trip.dateFrom||''}">
     </div>
     <div class="field-group">
       <label class="field-label">Bis</label>
       <input type="date" class="input" data-trip-field="dateTo" value="${trip.dateTo||''}">
-    </div>
+    </div>`}
     <div id="trip-duration-display">${renderTripDurationInfo(trip)}</div>
     <div class="field-group" style="margin-top:14px;">
       <label class="field-label">Buchungsdatum</label>
@@ -5369,7 +5512,7 @@ async function confirmAddGuideBucketItem(destId){
 /* --- Unterlagen tab (inkl. Flugticket- und Ausflugsticket-Wallet) --- */
 function renderTicketPhotoLink(t, listKey){
   return t.photoId
-    ? `<div class="ticket-photo-link" data-action="view-ticket-photo" data-photo-id="${t.photoId}" data-list="${listKey}" data-id="${t.id}">${ICON.paperclip} Ticket-Foto ansehen</div>`
+    ? `<div class="ticket-photo-link" data-action="view-ticket-photo" data-photo-id="${t.photoId}" data-list="${listKey}" data-id="${t.id}">${ICON.paperclip} ${(photoCache[t.photoId] && Array.isArray(photoCache[t.photoId].pages) && photoCache[t.photoId].pages.length > 1) ? `Tickets ansehen (${photoCache[t.photoId].pages.length} Seiten)` : 'Ticket-Foto ansehen'}</div>`
     : `<div class="ticket-photo-link" data-action="add-ticket-photo" data-list="${listKey}" data-id="${t.id}">+ Foto/Screenshot hinzufügen</div>`;
 }
 function renderTicketCard(t){
@@ -5766,18 +5909,43 @@ async function renderPdfFirstPageToImage(file){
   await page.render({canvasContext:ctx, viewport}).promise;
   return canvas.toDataURL('image/png');
 }
+/* Alle Seiten einer PDF als Bilder (z. B. zwei Tickets auf zwei Seiten) */
+async function renderPdfPagesToImages(file, maxPages){
+  const arrayBuffer = await file.arrayBuffer();
+  if(!(await ensureLib('pdf'))) throw new Error('PDF-Dienst nicht verfügbar');
+  const pdf = await pdfjsLib.getDocument({data:arrayBuffer}).promise;
+  const out = [];
+  for(let i=1; i<=Math.min(pdf.numPages, maxPages||12); i++){
+    const page = await pdf.getPage(i);
+    const base = page.getViewport({scale:1});
+    const viewport = page.getViewport({scale: Math.max(1, 1300 / base.width)});
+    const canvas = document.createElement('canvas');
+    canvas.width = viewport.width; canvas.height = viewport.height;
+    const ctx = canvas.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0,0,canvas.width,canvas.height);
+    await page.render({canvasContext:ctx, viewport}).promise;
+    out.push(canvas.toDataURL('image/jpeg', 0.86));
+  }
+  return {pages: out, total: pdf.numPages};
+}
 async function storeAttachedFile(file){
   const isImage = file.type.startsWith('image/');
   const isPdf = file.type==='application/pdf' || file.name.toLowerCase().endsWith('.pdf');
-  let dataUrl;
+  let dataUrl, pages = null, pdfData = null;
   if(isImage){ dataUrl = await compressImage(file); }
   else if(isPdf && (await ensureLib('pdf'))){
-    try{ dataUrl = await renderPdfFirstPageToImage(file); }
+    try{
+      const r = await renderPdfPagesToImages(file, 12);
+      dataUrl = r.pages[0];
+      if(r.pages.length > 1) pages = r.pages;
+      if(file.size < 8*1024*1024) pdfData = await readFileAsDataUrl(file); // Original-PDF zusätzlich behalten
+    }
     catch(e){ dataUrl = await readFileAsDataUrl(file); }
   }
   else { dataUrl = await readFileAsDataUrl(file); }
   const fileId = genId();
   const fileObj = {dataUrl, filename:file.name, caption:''};
+  if(pages) fileObj.pages = pages;
+  if(pdfData) fileObj.pdf = pdfData;
   await sSet('photo:'+fileId, fileObj);
   photoCache[fileId] = fileObj;
   return fileId;
@@ -6654,8 +6822,9 @@ function renderTripBilderTab(trip){
       </select>
     </div>` : '';
   return `
-    <button type="button" class="btn btn-add" data-action="trigger-photo-upload">+ Foto hinzufügen</button>
-    <input type="file" id="photo-input" accept="image/*" style="display:none">
+    <button type="button" class="btn btn-add" data-action="trigger-photo-upload">+ Fotos hinzufügen</button>
+    <p class="hint-text" style="margin:4px 0 0;">Du kannst mehrere Fotos auf einmal auswählen.</p>
+    <input type="file" id="photo-input" accept="image/*" multiple style="display:none">
     ${coverSelector}
     <div style="margin-top:14px;">${gridHtml}</div>
   `;
@@ -6682,6 +6851,29 @@ function compressImage(file){
     reader.onerror = reject;
     reader.readAsDataURL(file);
   });
+}
+/* Mehrere Fotos nacheinander speichern, mit Fortschritt */
+async function onPhotosSelected(files){
+  const trip = trips.find(t=>t.id===state.tripId);
+  if(!trip) return;
+  const imgs = files.filter(f=>f.type.startsWith('image/') || /\.(jpe?g|png|webp|heic|heif|gif)$/i.test(f.name));
+  let ok = 0;
+  for(let i=0; i<imgs.length; i++){
+    if(imgs.length > 1) showToast(`Speichere Foto ${i+1} von ${imgs.length} …`);
+    try{
+      const dataUrl = await compressImage(imgs[i]);
+      const photoId = genId();
+      const photo = {dataUrl, caption:'', date: todayStr()};
+      await sSet('photo:'+photoId, photo);
+      photoCache[photoId] = photo;
+      trip.photoIds.push(photoId);
+      ok++;
+    }catch(e){}
+  }
+  await saveTrips();
+  render();
+  if(ok < imgs.length) showToast(`${ok} von ${imgs.length} Fotos gespeichert – ${imgs.length-ok} konnten nicht gelesen werden.`);
+  else if(ok > 1) showToast(`${ok} Fotos gespeichert.`);
 }
 async function onPhotoSelected(file){
   try{
@@ -6712,16 +6904,26 @@ function renderPhotoDayPicker(){
 function renderLightbox(){
   const p = photoCache[state.lightboxPhotoId];
   if(!p) return '';
+  const pages = Array.isArray(p.pages) && p.pages.length > 1 ? p.pages : null;
+  const pi = pages ? Math.min(Math.max(state.lightboxPage||0, 0), pages.length-1) : 0;
+  const src = pages ? pages[pi] : p.dataUrl;
+  const pager = pages ? `<div class="lb-pager">
+      <button type="button" class="btn" data-action="lightbox-page" data-d="-1" ${pi===0?'disabled':''} aria-label="Vorherige Seite">‹</button>
+      <span>Seite ${pi+1} von ${pages.length}</span>
+      <button type="button" class="btn" data-action="lightbox-page" data-d="1" ${pi===pages.length-1?'disabled':''} aria-label="Nächste Seite">›</button>
+    </div>` : '';
   const fullscreen = state.lightboxFullscreen ? `
     <div class="lightbox-fullscreen-overlay" data-action="close-lightbox-fullscreen">
       <button type="button" class="lightbox-fs-close" data-action="close-lightbox-fullscreen">✕</button>
-      <img src="${p.dataUrl}" class="lightbox-fullscreen-img" id="lightbox-fs-img" data-action="noop">
+      <img src="${src}" class="lightbox-fullscreen-img" id="lightbox-fs-img" data-action="noop">
       <div class="lightbox-fs-hint">Zwei Finger zum Zoomen · Ziehen zum Verschieben · Doppeltippen für Schnellzoom</div>
     </div>` : '';
   return `
     <div class="lightbox-overlay" data-action="close-lightbox">
       <div class="lightbox-content" data-action="noop">
-        <img src="${p.dataUrl}" class="lightbox-img" data-action="open-lightbox-fullscreen">
+        ${pager}
+        <img src="${src}" class="lightbox-img" data-action="open-lightbox-fullscreen">
+        ${p.pdf ? `<button type="button" class="btn" data-action="lightbox-open-pdf" style="width:100%;justify-content:center;margin-top:8px;">${ICON.file} Original-PDF öffnen</button>` : ''}
         <input class="input" id="lightbox-caption" data-photo-caption="${state.lightboxPhotoId}" placeholder="Bildunterschrift hinzufügen…" style="margin-top:10px;">
         ${renderPhotoDayPicker()}
         <div class="form-actions" style="margin-top:10px;">
@@ -6734,6 +6936,7 @@ function renderLightbox(){
 }
 async function openLightbox(id, context){
   state.lightboxPhotoId = id;
+  state.lightboxPage = 0;
   state.lightboxContext = context || {type:'gallery'};
   state.lightboxFullscreen = false;
   render();
@@ -9142,7 +9345,9 @@ async function applyMarkdownV3(text, fileName){
   dd.guide.importedFileName = fileName;
   dd.guide.importFormat = 'v3';
   dd.guide.importedAt = new Date().toISOString();
-  const nRest = mergeGuideRestaurants(dd, parseGuideRestaurants(text));
+  let gRest = parseGuideRestaurants(text);
+  if(!gRest.length) gRest = parseGuideRestaurantsLoose(text);
+  const nRest = mergeGuideRestaurants(dd, gRest); dd.guideRestScanned = true;
   if(nRest) r.counts['Restaurants'] = nRest;
   dedupeDestData(dd); dedupeRecipes();
   await saveDestData(state.destId);
@@ -9176,6 +9381,8 @@ async function onGuideMarkdownSelected(file){
     result.faqItems.forEach(it=>{ if(pushIfNew(dd.faq, it, x=>x.question.trim().toLowerCase())) result.anyImported = true; });
     result.newRoutes.forEach(r=>{ if(pushIfNew(dd.routes, r, x=>x.title.trim().toLowerCase())) result.anyImported = true; });
     result.newRecipes.forEach(r=>{ if(pushIfNew(recipes, r, x=>x.destId+'|'+x.nameNative.trim().toLowerCase())) result.anyImported = true; });
+    const v2Rest = parseGuideRestaurantsLoose(text);
+    if(v2Rest.length){ mergeGuideRestaurants(dd, v2Rest); dd.guideRestScanned = true; result.anyImported = true; }
 
     dd.guide.imported = false;
     dd.guide.importedFileName = file.name;
@@ -9925,6 +10132,12 @@ async function onAppClick(e){
     case 'go-zielauswahl': goToZielauswahl(); break;
     case 'new-trip': state.showAddTrip = true; render(); break;
     case 'cancel-add-trip': state.showAddTrip = false; state.addTripType = null; state.addTripDraft = null; render(); break;
+    case 'new-trip-booking': {
+      const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.pdf,.docx,image/*'; inp.style.display = 'none';
+      inp.addEventListener('change', async ()=>{ const f = inp.files && inp.files[0]; inp.remove(); if(f) await newTripFromBooking(f); });
+      document.body.appendChild(inp); inp.click();
+      break;
+    }
     case 'ausflug-upload': {
       const tripId = el.dataset.trip || null;
       const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.md,.markdown,.txt,text/markdown,text/plain'; inp.style.display = 'none';
@@ -10090,6 +10303,20 @@ async function onAppClick(e){
       state.ticketPhotoTarget = {listKey: el.dataset.list, ticketId: el.dataset.id};
       document.getElementById('ticket-photo-input').click();
       break;
+    case 'lightbox-page': {
+      const p = photoCache[state.lightboxPhotoId];
+      const n = p && p.pages ? p.pages.length : 1;
+      state.lightboxPage = Math.min(Math.max((state.lightboxPage||0) + (+el.dataset.d||0), 0), n-1);
+      render(); break;
+    }
+    case 'lightbox-open-pdf': {
+      const p = photoCache[state.lightboxPhotoId];
+      if(p && p.pdf){
+        try{ const blob = await (await fetch(p.pdf)).blob(); const url = URL.createObjectURL(blob); window.open(url, '_blank'); setTimeout(()=>URL.revokeObjectURL(url), 60000); }
+        catch(e){ showToast('PDF konnte nicht geöffnet werden.'); }
+      }
+      break;
+    }
     case 'view-ticket-photo':
       await openLightbox(el.dataset.photoId, {type:'ticket', listKey:el.dataset.list, ticketId:el.dataset.id});
       break;
@@ -10509,9 +10736,9 @@ document.getElementById('app').addEventListener('change', async function(e){
     return;
   }
   if(e.target.id==='photo-input'){
-    const file = e.target.files[0];
-    if(file) await onPhotoSelected(file);
+    const files = [...(e.target.files||[])];
     e.target.value='';
+    if(files.length) await onPhotosSelected(files);
   }
   if(e.target.id==='new-ticket-file'){
     const file = e.target.files[0];
@@ -10639,7 +10866,10 @@ document.getElementById('app').addEventListener('change', async function(e){
   if(e.target.dataset && e.target.dataset.tripField){
     const trip = trips.find(t=>t.id===state.tripId);
     if(trip){
-      trip[e.target.dataset.tripField] = e.target.value;
+      const wasDay = isDayTrip(trip);
+      if(e.target.dataset.tripField==='dayDate'){ trip.dateFrom = e.target.value || null; trip.dateTo = e.target.value || null; }
+      else trip[e.target.dataset.tripField] = e.target.value;
+      if(e.target.dataset.tripField==='type' && e.target.value==='Tagesausflug' && trip.dateFrom) trip.dateTo = trip.dateFrom;
       if(e.target.dataset.tripField==='destName' && !trip.destIds.length){
         const matched = findMatchingDestination(trip.destName);
         if(matched){
@@ -10648,10 +10878,12 @@ document.getElementById('app').addEventListener('change', async function(e){
         }
       }
       await saveTrips();
-      if(e.target.dataset.tripField==='dateFrom' || e.target.dataset.tripField==='dateTo'){
+      if(e.target.dataset.tripField==='dateFrom' || e.target.dataset.tripField==='dateTo' || e.target.dataset.tripField==='dayDate'){
         const el = document.getElementById('trip-duration-display');
         if(el) el.innerHTML = renderTripDurationInfo(trip);
       }
+      // Ein-Tages-Reise ↔ mehrere Tage: Datumsfelder, Buchungs-Import und Plan-Bezeichnung neu anzeigen
+      if(wasDay !== isDayTrip(trip) && e.target.dataset.tripField!=='destName') render();
       if(e.target.dataset.tripField==='destName'){
         render();
       }
