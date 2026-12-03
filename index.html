@@ -2464,8 +2464,11 @@ function addStayFromImport(trip, h){
   const data = {name:h.name||'Unterkunft', address:h.address||'', from:h.from||trip.dateFrom||'', to:h.to||trip.dateTo||'', checkIn:h.checkIn||'', checkOut:h.checkOut||'',
     room:h.room||'', board:h.board||'', breakfastTime:'', dinnerTime:'', bookingCode:h.bookingCode||'', phone:h.phone||'', url:'', price:h.price||'', currency:h.currency||'EUR', notes:'',
     kind:h.kind||'hotel', line:h.line||'', cabin:h.cabin||'', cabinCategory:h.cabinCategory||'', deck:h.deck||'', drinks:h.drinks||'', embarkPort:h.embarkPort||'', disembarkPort:h.disembarkPort||'', ports:h.ports||[]};
+  data.notes = h.notes || '';
   let stay;
-  if(same){ Object.keys(data).forEach(k=>{ const empty = Array.isArray(same[k]) ? !same[k].length : !same[k]; if(empty && (Array.isArray(data[k]) ? data[k].length : data[k])) same[k] = data[k]; }); stay = same; }
+  // Die Werte wurden in der Vorschau geprüft: Was erkannt wurde, ersetzt den alten Eintrag; leere Felder lassen Vorhandenes stehen.
+  if(same){ Object.keys(data).forEach(k=>{ const has = Array.isArray(data[k]) ? data[k].length : data[k]; if(!has) return;
+      if(k==='notes' && same.notes && !same.notes.includes(data.notes)) same.notes = (same.notes + '\n' + data.notes).trim(); else same[k] = data[k]; }); stay = same; }
   else { stay = Object.assign({id:genId()}, data); trip.stays.push(stay); }
   syncStayBudget(trip, stay); syncHotelName(trip);
   return stay;
@@ -2990,7 +2993,7 @@ async function analyzeTravelDoc(file, trip){
     });
     res.stay = parseCruiseFromText(text) || parseStayFromText(text);
     const old = parseBookingText(text);
-    res.buchungsdatum = old.buchungsdatum || '';
+    res.buchungsdatum = old.buchungsdatum || (res.stay && res.stay.bookedOn) || '';
     res.destIds = (res.stay && res.stay.kind==='schiff' && (res.stay.ports||[]).length) ? matchDestsInText(text, res.stay.ports) : (old.matchedDestIds || []);
     if(!res.flights.length && !res.stay){ res.dateFrom = old.dateFrom || ''; res.dateTo = old.dateTo || ''; }
   }
@@ -3046,9 +3049,13 @@ function renderDocReview(trip){
         ${fld('s',0,'name','Schiff')}${fld('s',0,'line','Reederei')}
         ${fld('s',0,'from','Einschiffung','date')}${fld('s',0,'to','Ausschiffung','date')}
         ${fld('s',0,'cabin','Kabine')}${fld('s',0,'deck','Deck')}
+        ${fld('s',0,'cabinCategory','Kabinenkategorie','',2)}
         <label class="wish-field"><span>Verpflegung</span><select class="input" data-rev="s" data-i="0" data-k="board">${SHIP_BOARD_TYPES.map(([k,l])=>`<option value="${k}" ${s.board===k?'selected':''}>${l}</option>`).join('')}</select></label>
         ${fld('s',0,'bookingCode','Buchungsnr.')}
-        ${fld('s',0,'embarkPort','Einschiffungshafen')}${fld('s',0,'price','Reisepreis')}
+        ${fld('s',0,'drinks','Getränke','',2)}
+        ${fld('s',0,'embarkPort','Einschiffungshafen')}${fld('s',0,'disembarkPort','Ausschiffungshafen')}
+        ${fld('s',0,'price','Reisepreis (gesamt)')}${fld('s',0,'currency','Währung')}
+        ${fld('s',0,'notes','Notizen','',2)}
       </div>
       ${(()=>{ const ps = s.portsText!==undefined ? parsePortLines(s.portsText, s.from||trip.dateFrom) : (s.ports||[]); const sea = ps.filter(p=>p.sea).length;
         return `<label class="wish-field" style="margin-top:10px;"><span>Reiseverlauf mit Liegezeiten · eine Zeile pro Tag</span>
@@ -3134,7 +3141,7 @@ function tabHiddenFor(trip, key){ return ((HIDDEN_TABS_FOR[trip.type])||[]).incl
 /* ---- Schiff: Hafenliste ---- */
 const SHIP_BOARD_TYPES = [['','– bitte wählen –'],['vp','Vollpension'],['ai','Alles inklusive'],['hp','Halbpension'],['fr','Frühstück'],['ohne','Nur Übernachtung']];
 /* Zeile beginnt mit (Tag-Nr.) (Wochentag) Datum, danach Hafen und Zeiten */
-const PORT_DATE_RE = /^(?:Tag\s*\d{1,2}\s*[:.]?\s+|\d{1,2}\.?\s+(?=(?:[A-Za-zÄÖÜäöü]{2,10}\.?,?\s+)?\d{1,2}\.\d{1,2}\.))?(?:[A-Za-zÄÖÜäöü]{2,10}\.?,?\s+)?(\d{1,2})\.(\d{1,2})\.?(\d{2,4})?(?:\s+|$)(.*)$/;
+const PORT_DATE_RE = /^(?:Tag\s*\d{1,2}\s*[:.]?\s+|\d{1,2}\.?\s+(?=(?:[A-Za-zÄÖÜäöü]{2,10}\.?,?\s+)?\d{1,2}\.\d{1,2}\.))?(?:[A-Za-zÄÖÜäöü]{2,10}\.?,?\s+)?(\d{1,2})\.(\d{1,2})\.?(\d{2,4})?(?:\s*[-–,]?\s*(?:Montag|Dienstag|Mittwoch|Donnerstag|Freitag|Samstag|Sonntag|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\b,?)?(?:\s+|$)(.*)$/;
 /* Tabellen aus PDFs: steht das Datum allein in einer Zeile, werden die folgenden Zeilen angehängt */
 function normalizePortText(text){
   const lines = String(text||'').split('\n').map(l=>l.replace(/\s+/g,' ').trim()).filter(Boolean);
@@ -3143,7 +3150,7 @@ function normalizePortText(text){
     let l = lines[i]; const m = l.match(PORT_DATE_RE);
     if(m && !m[4].trim()){
       const extra = []; let j = i+1;
-      while(j < lines.length && extra.length < 4 && !PORT_DATE_RE.test(lines[j]) && !/^(Tag|Datum|Hafen|Ankunft|Abfahrt)\s*$/i.test(lines[j]) && !/(€|EUR\b|preis|Gesamt|Summe|Seite\s+\d|Buchung|Zahlung)/i.test(lines[j])){ extra.push(lines[j]); j++; }
+      while(j < lines.length && extra.length < 4 && !PORT_DATE_RE.test(lines[j]) && !/^(Tag|Datum|Hafen|Ankunft|Abfahrt)\s*$/i.test(lines[j]) && !/(€|EUR\b|preis|Gesamt|Summe|Seite\s+\d|Buchung|Zahlung|bestätigung|Tarif|Verknüpfung|Kundencenter|Datum)/i.test(lines[j])){ extra.push(lines[j]); j++; }
       if(extra.length){ l = l + ' ' + extra.join(' '); i = j-1; }
     }
     out.push(l);
@@ -3200,36 +3207,89 @@ function portForDay(trip, iso){
 function weekdayShort(iso){ return new Date(iso+'T00:00:00').toLocaleDateString('de-DE',{weekday:'short'}); }
 
 /* ---- Kreuzfahrt-Unterlagen erkennen (AIDA, TUI Cruises, MSC, Costa, Hurtigruten …) ---- */
+/* Inseln und Länder, die in Reiseverläufen als eigene Spalte vor dem Hafen stehen („Gran Canaria  Las Palmas“) */
+const CRUISE_REGIONS = ['Gran Canaria','Teneriffa','Tenerife','Fuerteventura','Lanzarote','La Palma','La Gomera','El Hierro','Madeira','Porto Santo','Azoren','Mallorca','Menorca','Ibiza','Spanien','Portugal','Italien','Frankreich','Griechenland','Kreta','Korfu','Rhodos','Sizilien','Sardinien','Korsika','Malta','Kroatien','Montenegro','Albanien','Türkei','Zypern','Marokko','Tunesien','Ägypten','Israel','Norwegen','Island','Färöer','Grönland','Spitzbergen','Schweden','Finnland','Dänemark','Deutschland','Estland','Lettland','Litauen','Polen','Großbritannien','England','Schottland','Wales','Irland','Nordirland','Niederlande','Belgien','Gibraltar','Kap Verde','Kapverden','Senegal','Bahamas','Dominikanische Republik','Jamaika','Barbados','Aruba','Curaçao','Mexiko','USA','Kanada','Brasilien','Argentinien','Chile','Vereinigte Arabische Emirate','Oman','Katar','Indien','Sri Lanka','Malediven','Thailand','Malaysia','Singapur','Vietnam','Japan','Südkorea','China','Philippinen','Indonesien','Australien','Neuseeland','Südafrika','Mauritius','Seychellen','Namibia'];
+/* Kopf eines Reiseverlaufs: Spalten „Land / Insel“ und „Hafen“ */
+function cruisePortLine(line, regionColumn){
+  const m = line.match(PORT_DATE_RE); if(!m) return line;
+  const head = line.slice(0, line.length - m[4].length).trim();
+  let rest = m[4].trim();
+  if(/^(seetag|auf see|erholung auf see|at sea|day at sea)/i.test(rest)) return head + ' ' + rest.replace(/\s{2,}/g,' ');
+  const timeRe = /^(?:an|ab|bis|Ankunft|Abfahrt)?\s*\d{1,2}[:.]\d{2}(?:\s*Uhr)?$|^[-–]$/i;
+  const parts = rest.split(/\s{2,}/).map(x=>x.trim()).filter(Boolean);
+  const names = parts.filter(x=>!timeRe.test(x)), times = parts.filter(x=>timeRe.test(x));
+  let region = '', port = '';
+  if(names.length >= 2 && (regionColumn || CRUISE_REGIONS.some(r=>r.toLowerCase()===names[0].toLowerCase()))){ region = names[0]; port = names.slice(1).join(' '); }
+  else if(names.length === 1){
+    let one = names[0].replace(/\s+/g,' ');
+    const tail = one.match(/\s+(?:(?:an|ab|bis|Ankunft|Abfahrt)\s*)?\d{1,2}[:.]\d{2}.*$/i);
+    if(tail){ times.unshift(tail[0].trim()); one = one.slice(0, tail.index).trim(); }
+    const r = CRUISE_REGIONS.slice().sort((a,b)=>b.length-a.length).find(r=>one.toLowerCase().startsWith(r.toLowerCase()+' '));
+    if(r && one.length > r.length + 2){ region = one.slice(0, r.length); port = one.slice(r.length).trim(); } else port = one;
+  } else port = names.join(' ');
+  if(!port) return line;
+  const label = region && port.toLowerCase()!==region.toLowerCase() && !port.toLowerCase().includes(region.toLowerCase()) ? `${port} (${region})` : port;
+  return [head, label, ...times].join(' ').replace(/\s{2,}/g,' ');
+}
 function parseCruiseFromText(text){
   if(!/(Kreuzfahrt|Einschiffung|Ausschiffung|Kabine|Reederei|AIDA[a-z]|Mein Schiff|Hurtigruten|Havila|MSC |Costa |Seetag|Reiseverlauf)/.test(text)) return null;
   const cabinWord = /Kabine/.test(text);
-  if(!cabinWord && !/(Einschiffung|Seetag|Reiseverlauf)/.test(text)) return null;
+  if(!cabinWord && !/(Einschiffung|Seetag|Reiseverlauf|Erholung auf See)/.test(text)) return null;
   const g = (re)=>{ const x = text.match(re); return x ? x[1].trim() : ''; };
   const ship = g(/\b(AIDA[a-z]{3,10}|Mein Schiff \d{1,2}|MSC [A-Z][a-z]+(?: [A-Z][a-z]+)?|Costa [A-Z][a-z]+|MS [A-Z][a-zä]+(?: [A-Z][a-zä]+)?|MV [A-Z][a-z]+|Havila [A-Z][a-z]+|Hurtigruten [A-Z][a-z]+)\b/)
     || g(/(?:Schiff|Ship)\s*[:\-]\s*([^\n]{3,40})/i);
   const line = /AIDA/.test(ship) ? 'AIDA Cruises' : /Mein Schiff/.test(ship) ? 'TUI Cruises' : /^MSC/.test(ship) ? 'MSC Cruises' : /^Costa/.test(ship) ? 'Costa Kreuzfahrten' : /Havila/.test(text) ? 'Havila Voyages' : /Hurtigruten/.test(text) ? 'Hurtigruten' : g(/(?:Reederei|Veranstalter)\s*[:\-]\s*([^\n]{3,40})/i);
-  const dateNear = (re)=>{ const x = re.exec(text); if(!x) return ''; const ds = findDates(text.slice(x.index, x.index + 90)); return ds[0] ? ds[0].iso : ''; };
+  const dateNear = (re, span)=>{ const x = re.exec(text); if(!x) return ''; const ds = findDates(text.slice(x.index, x.index + (span||90))); return ds[0] ? ds[0].iso : ''; };
   const timeNear = (re)=>{ const x = re.exec(text); if(!x) return ''; const ts = findTimes(text.slice(x.index, x.index + 90)); return ts[0] ? ts[0].t : ''; };
-  // Hafenliste: Zeilen mit Datum + Hafen (+ Zeiten) oder Seetag
-  const portLines = normalizePortText(text).filter(l=>{ const m = l.match(PORT_DATE_RE); return m && /^(?:[A-ZÄÖÜ]|Seetag|seetag|Erholung|Auf See|auf See)/.test(m[4].trim()) && !/(\bFlug|Abflug|Buchung|Rechnung|Zahlung|Anzahlung|Restzahlung|Storno|Reisepreis|Gesamtpreis|Rücktritt|Versicherung)/i.test(l); });
+  // Reisezeitraum: „vom 16.01.2027 bis 23.01.2027“ bzw. „ab 16.01.2027 bis 23.01.2027“
+  const range = text.match(/(?:vom|von|ab)\s+(\d{1,2}\.\d{1,2}\.\d{4})\s*(?:bis|–|-)\s*(?:zum\s+)?(\d{1,2}\.\d{1,2}\.\d{4})/i);
+  const rFrom = range ? normalizeDateStr(range[1]) : '', rTo = range ? normalizeDateStr(range[2]) : '';
+  // Reiseverlauf: nur den Abschnitt „Ihre Route / Reiseverlauf“ lesen, falls vorhanden
+  let routeText = text;
+  const rs = text.search(/(Ihre Route|Ihre Reiseroute|Reiseverlauf|Routenverlauf|Ihr Reiseverlauf|Fahrplan|Itinerary)/i);
+  if(rs >= 0){
+    const after = text.slice(rs);
+    const re = after.slice(20).search(/(Informationen zum Reisepreis|Reisepreis|Gesamtbetrag|Gesamtpreis|Wichtige Informationen|Zahlungsbedingungen|Ihre Kabine)/i);
+    routeText = re >= 0 ? after.slice(0, re + 20) : after;
+  }
+  const regionColumn = /(Land|Insel)[^\n]{0,20}Hafen/i.test(routeText);
+  const portLines = normalizePortText(routeText).map(l=>cruisePortLine(l, regionColumn)).filter(l=>{ const m = l.match(PORT_DATE_RE); return m && /^(?:[A-ZÄÖÜ]|Seetag|seetag|Erholung|Auf See|auf See)/.test(m[4].trim()) && !/(\bFlug|Abflug|Buchung|Rechnung|Zahlung|Anzahlung|Restzahlung|Storno|Reisepreis|Gesamtpreis|Rücktritt|Versicherung|bestätigung|Tarif|Urlaub auf)/i.test(l); });
+  let ports = parsePortLines(portLines.join('\n'), rFrom || undefined);
+  if(rFrom && rTo) ports = ports.filter(p=>p.date >= rFrom && p.date <= rTo);
+  // doppelte Tage (z. B. aus Wiederholungen im Dokument) entfernen
+  ports = ports.filter((p,i)=>ports.findIndex(q=>q.date===p.date && q.port===p.port)===i);
   const t = text.toLowerCase();
   let board = /premium alles inklusive|alles inklusive|all inclusive|all inklusive/.test(t) ? 'ai' : (/vollpension|full board/.test(t) || cabinWord ? 'vp' : '');
-  const ports = parsePortLines(portLines.join('\n'));
-  const from = dateNear(/Einschiffung|Embarkation|Reisebeginn/gi) || (ports[0]||{}).date || '';
-  const to = dateNear(/Ausschiffung|Disembarkation|Reiseende/gi) || (ports[ports.length-1]||{}).date || '';
-  const priceRaw = g(/(?:Gesamtpreis|Reisepreis|Gesamtbetrag|Endpreis|Total)[^\d\n]{0,25}((?:€|EUR)?\s*[\d.,]{2,12}\s*(?:€|EUR)?)/i);
+  const from = dateNear(/Einschiffung(?:sdatum)?\s*[:\-]/gi, 40) || rFrom || dateNear(/Einschiffung|Embarkation/gi) || (ports[0]||{}).date || '';
+  const to = dateNear(/Ausschiffung(?:sdatum)?\s*[:\-]/gi, 40) || rTo || dateNear(/Ausschiffung|Disembarkation/gi) || (ports[ports.length-1]||{}).date || '';
+  const priceRaw = g(/(?:Gesamtpreis|Gesamtbetrag|Reisepreis gesamt|Endpreis|Total)[^\d\n]{0,25}((?:€|EUR)?\s*[\d.,]{2,12}\s*(?:€|EUR)?)/i) || g(/(?:Reisepreis)[^\d\n]{0,25}((?:€|EUR)?\s*[\d.,]{2,12}\s*(?:€|EUR)?)/i);
   const realPorts = ports.filter(p=>!p.sea && p.port);
   const cleanPort = (p)=> p ? p.port.replace(/\s*[\/(].*$/,'').trim() : '';
+  // Tarif, Getränke, Reisende, Optionsfrist
+  const tariff = g(/\bTarif\s*[:\-]?\s*([A-ZÄÖÜ][A-ZÄÖÜ][A-ZÄÖÜ &\-]{1,30})(?=\s*\n|\s*$)/);
+  // Getränkepaket nur übernehmen, wenn es gebucht ist – nicht bei „können … dazugebucht werden“ (auch eine Zeile davor/danach prüfen)
+  const tl = text.split('\n');
+  const drinkLine = tl.map((l,i)=>({l, ctx:[tl[i-1]||'', l, tl[i+1]||''].join(' ')})).filter(x=>/Getränkepaket/i.test(x.l) && !/(können|kann|buchbar|dazu ?ge?buch|auf Wunsch|zubuch|optional)/i.test(x.ctx)).map(x=>x.l)[0] || '';
+  let drinks = /premium alles inklusive/i.test(text) ? 'Premium Alles Inklusive' : /alles inklusive|all inclusive/i.test(text) ? 'Alles Inklusive' : drinkLine.trim().slice(0,60);
+  if(!drinks && /ausgewählte Getränke in den Buffet-?Restaurants/i.test(text)) drinks = 'Ausgewählte Getränke in den Buffet-Restaurants' + (tariff ? ` (Tarif ${tariff})` : '');
+  const travellers = [...text.matchAll(/(?:^|\n)\s*(?:Herr|Frau|Mr\.?|Mrs\.?|Ms\.?)\s+([A-ZÄÖÜ][A-Za-zÄÖÜäöüß\-]+(?: [A-ZÄÖÜ][A-Za-zÄÖÜäöüß\-]+){1,3})(?=\s+(?:Kabine|Cabin)|\s*\n)/g)].map(x=>x[1].trim());
+  const uniqTravellers = travellers.filter((n,i)=>travellers.indexOf(n)===i).slice(0,8);
+  const optionUntil = g(/(?:Reise bis zum|Option(?:sfrist)?\s*(?:bis|gültig bis)(?:\s+zum)?|reserviert bis(?:\s+zum)?)\s+(\d{1,2}\.\d{1,2}\.\d{4})/i);
+  const isOption = /Optionsbestätigung|Optionsbuchung/i.test(text);
+  const notes = [tariff ? 'Tarif ' + tariff : '', uniqTravellers.length ? 'Reisende: ' + uniqTravellers.join(', ') : '', isOption && optionUntil ? 'Option bis ' + optionUntil + ', danach automatisch verbindlich gebucht' : ''].filter(Boolean).join(' · ');
+  const bookedOn = /bestätigung/i.test(text) ? g(/(?:^|\n)\s*(?:Datum|Buchungsdatum)\s*[:\-]?\s*\n*\s*(\d{1,2}\.\d{1,2}\.\d{4})/) : '';
+  const cabin = g(/Kabine(?:nnummer|n-?Nr\.?|n-?Nummer)?\s*[:\-]?\s*(\d{3,5})\b/i);
+  let deck = g(/\bDeck\s*[:\-]?\s*(\d{1,2})\b/i);
+  if(!deck && /AIDA/.test(ship) && /^\d{4,5}$/.test(cabin)) deck = String(+cabin.slice(0, cabin.length - 3)); // AIDA: 11149 → Deck 11, 8123 → Deck 8
   return {kind:'schiff', name: ship || 'Schiff', line, from, to, board,
-    cabin: g(/Kabine(?:nnummer|n-?Nr\.?|n-?Nummer)?\s*[:\-]?\s*(\d{3,5})\b/i),
-    cabinCategory: g(/Kabinen?(?:kategorie|typ|art)\s*[:\-]\s*([^\n]{2,40})/i),
-    deck: g(/\bDeck\s*[:\-]?\s*(\d{1,2})\b/i),
-    drinks: /getränkepaket|alles inklusive|all inclusive/.test(t) ? g(/((?:Premium )?Alles Inklusive|[^\n]{0,30}Getränkepaket[^\n]{0,30})/i) : '',
-    embarkPort: g(/Einschiffung\s*(?:in|:)?\s*([A-ZÄÖÜ][A-Za-zÄÖÜäöüß .()-]{2,40}?)(?:\s+am|\s+\d|,|\n|$)/) || cleanPort(realPorts[0]),
-    disembarkPort: g(/Ausschiffung\s*(?:in|:)?\s*([A-ZÄÖÜ][A-Za-zÄÖÜäöüß .()-]{2,40}?)(?:\s+am|\s+\d|,|\n|$)/) || cleanPort(realPorts[realPorts.length-1]),
+    cabin,
+    cabinCategory: g(/Kabinen?(?:kategorie|typ|art)\s*[:\-]\s*([^\n]{2,40})/i).replace(/\s{2,}/g,' '),
+    deck, drinks, tariff, travellers: uniqTravellers, bookedOn: bookedOn ? normalizeDateStr(bookedOn) : '',
+    embarkPort: g(/Einschiffung\s*(?:in|:)\s*([A-ZÄÖÜ][A-Za-zÄÖÜäöüß .()-]{2,40}?)(?:\s+am|\s+\d|,|\n|$)/) || cleanPort(realPorts[0]),
+    disembarkPort: g(/Ausschiffung\s*(?:in|:)\s*([A-ZÄÖÜ][A-Za-zÄÖÜäöüß .()-]{2,40}?)(?:\s+am|\s+\d|,|\n|$)/) || cleanPort(realPorts[realPorts.length-1]),
     checkIn: timeNear(/Einschiffung|Check-?in/gi), checkOut: timeNear(/Ausschiffung/gi),
     bookingCode: findBookingCode(text),
-    ports, price: parseMoney(priceRaw), currency:'EUR', room:'', address:'', phone:'', conf:'mittel'};
+    ports, price: parseMoney(priceRaw), currency:'EUR', room:'', address:'', phone:'', notes, conf:'mittel'};
 }
 
 /* ---- Restaurant-Links: Speisekarte & Reservierung ---- */
@@ -4809,7 +4869,7 @@ function matchDestsInText(text, ports){
 }
 /* Buchungsnummer: muss eine Ziffer enthalten und in Großbuchstaben stehen (sonst wird z. B. „verwenden.“ erkannt) */
 function findBookingCode(text){
-  const re = /(?:Buchungs(?:nummer|code|-?Nr\.?)|Vorgangs(?:nummer|-?Nr\.?)|Reservierungsnummer|Bestätigungsnummer|Reisenummer|Booking (?:number|reference)|Confirmation number)\s*[:.\-]?\s*([A-Z0-9][A-Z0-9\-\/]{3,18})/gi;
+  const re = /(?:Buchungs(?:nummer|code|-?Nr\.?)|Vorgangs(?:nummer|-?Nr\.?)|Reservierungsnummer|Bestätigungsnummer|Reisenummer|Auftragsnummer|(?:Options|Buchungs|Reise)bestätigung|Booking (?:number|reference)|Confirmation number)\s*[:.\-]?\s*([A-Z0-9][A-Z0-9\-\/]{3,18})/gi;
   let m;
   while((m = re.exec(String(text||'')))){ const c = m[1].replace(/[.\-\/]+$/,''); if(/\d/.test(c) && c===c.toUpperCase() && c.length>=4) return c; }
   return '';
@@ -4895,12 +4955,17 @@ async function extractPdfText(file){
   for(let i=1;i<=pdf.numPages;i++){
     const page = await pdf.getPage(i);
     const content = await page.getTextContent();
-    let lastY = null, line = '';
+    let lastY = null, line = '', lastEnd = null;
     content.items.forEach(it=>{
       const y = it.transform ? Math.round(it.transform[5]) : null;
-      if(lastY!==null && y!==null && Math.abs(y - lastY) > 2 && line.trim()){ text += line.trim() + '\n'; line = ''; }
-      line += (line && !line.endsWith(' ') ? ' ' : '') + it.str;
-      if(it.hasEOL){ text += line.trim() + '\n'; line = ''; }
+      const x = it.transform ? it.transform[4] : null;
+      if(lastY!==null && y!==null && Math.abs(y - lastY) > 2 && line.trim()){ text += line.trim() + '\n'; line = ''; lastEnd = null; }
+      // Tabellenspalten (großer Abstand) als Doppel-Leerzeichen trennen, damit z. B. „Insel  Hafen“ auseinanderzuhalten ist
+      const gap = (lastEnd!==null && x!==null && line.trim() && it.str.trim()) ? x - lastEnd : 0;
+      if(gap > Math.max(8, (it.height||10)*0.8)) line = line.replace(/\s+$/,'') + '  ' + it.str;
+      else line += (line && !line.endsWith(' ') ? ' ' : '') + it.str;
+      if(it.str.trim() && x!==null) lastEnd = x + (it.width||0);
+      if(it.hasEOL){ text += line.trim() + '\n'; line = ''; lastEnd = null; }
       if(y!==null) lastY = y;
     });
     text += line.trim() + '\n\n';
