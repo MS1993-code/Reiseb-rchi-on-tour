@@ -241,6 +241,13 @@
   .field-group{margin-bottom:16px;}
   .field-label{display:block;font-size:13px;color:var(--ink-muted);margin-bottom:6px;font-weight:600;}
   .hint-text{font-size:12px;color:var(--ink-muted);margin:10px 0 16px;}
+  .gyg-btn{display:flex;align-items:center;gap:12px;margin:12px 0 4px;padding:12px 16px;border-radius:16px;text-decoration:none;
+    background:linear-gradient(135deg,#FFF1EC,#FFE3D9);border:1.5px solid #FF5533;color:#B4361C;}
+  .gyg-btn .gyg-ic{font-size:20px;flex:0 0 auto;}
+  .gyg-btn .gyg-txt{display:flex;flex-direction:column;flex:1;min-width:0;}
+  .gyg-btn .gyg-txt b{font-size:15px;color:#B4361C;}
+  .gyg-btn .gyg-txt span{font-size:12px;color:#8A4A3A;}
+  .gyg-btn .gyg-arrow{font-size:24px;line-height:1;color:#FF5533;}
   .scan-text{margin:0 0 10px;} .scan-text summary{font-size:13px;color:var(--navy,#1f3a52);cursor:pointer;padding:4px 0;font-weight:600;}
   .empty-state{font-size:14px;color:var(--ink-muted);padding:14px 0;}
 
@@ -2828,6 +2835,18 @@ const DE_MONTHS = {jan:1,januar:1,feb:2,februar:2,'mär':3,maer:3,mar:3,'märz':
   sep:9,sept:9,september:9,okt:10,oct:10,oktober:10,october:10,nov:11,november:11,dez:12,dec:12,dezember:12,december:12};
 function pad2(n){ return String(n).padStart(2,'0'); }
 function mkIso(y, m, d){ if(!y || !m || !d || m>12 || d>31) return ''; if(y<100) y += 2000; return `${y}-${pad2(m)}-${pad2(d)}`; }
+/* weitere Flughäfen (v. a. Ryanair, easyJet, Eurowings) */
+Object.entries({BGY:'Bergamo (Mailand)',MXP:'Mailand-Malpensa',LIN:'Mailand-Linate',CRL:'Brüssel-Charleroi',BRU:'Brüssel',BVA:'Paris-Beauvais',CDG:'Paris-Charles de Gaulle',ORY:'Paris-Orly',
+  SXB:'Straßburg',CIA:'Rom-Ciampino',FCO:'Rom-Fiumicino',TSF:'Treviso (Venedig)',VCE:'Venedig',BLQ:'Bologna',PSA:'Pisa',FLR:'Florenz',NAP:'Neapel',BRI:'Bari',BDS:'Brindisi',CTA:'Catania',PMO:'Palermo',
+  CAG:'Cagliari',OLB:'Olbia',AHO:'Alghero',TRN:'Turin',GOA:'Genua',VRN:'Verona',KRK:'Krakau',WAW:'Warschau',WMI:'Warschau-Modlin',GDN:'Danzig',WRO:'Breslau',KTW:'Kattowitz',POZ:'Posen',
+  DUB:'Dublin',SNN:'Shannon',ORK:'Cork',STN:'London-Stansted',LTN:'London-Luton',LGW:'London-Gatwick',LHR:'London-Heathrow',EDI:'Edinburgh',MAN:'Manchester',BHX:'Birmingham',
+  BUD:'Budapest',PRG:'Prag',BTS:'Bratislava',SOF:'Sofia',OTP:'Bukarest',VLC:'Valencia',MAD:'Madrid',BCN:'Barcelona',SVQ:'Sevilla',AGP:'Málaga',ALC:'Alicante',IBZ:'Ibiza',MAH:'Menorca',
+  PMI:'Palma de Mallorca',REU:'Reus',GRO:'Girona',SDR:'Santander',BIO:'Bilbao',SCQ:'Santiago de Compostela',MLA:'Malta',TLL:'Tallinn',RIX:'Riga',VNO:'Vilnius',CPH:'Kopenhagen',
+  ARN:'Stockholm-Arlanda',NYO:'Stockholm-Skavsta',OSL:'Oslo',TRF:'Oslo-Torp',BGO:'Bergen',KEF:'Reykjavík-Keflavík',FAE:'Färöer (Vágar)',AMS:'Amsterdam',EIN:'Eindhoven',
+  NCE:'Nizza',MRS:'Marseille',LYS:'Lyon',TLS:'Toulouse',BOD:'Bordeaux',NTE:'Nantes',BES:'Brest',ZAD:'Zadar',SPU:'Split',DBV:'Dubrovnik',ZAG:'Zagreb',PUY:'Pula',RJK:'Rijeka',
+  TIA:'Tirana',SKP:'Skopje',BEG:'Belgrad',LCA:'Larnaka',PFO:'Paphos',AYT:'Antalya',IST:'Istanbul',SAW:'Istanbul-Sabiha Gökçen',DLM:'Dalaman',BJV:'Bodrum',ADB:'Izmir',
+  RAK:'Marrakesch',AGA:'Agadir',FEZ:'Fès',TNG:'Tanger',HRG:'Hurghada',SSH:'Sharm el-Sheikh',RAI:'Praia (Kap Verde)',SID:'Sal (Kap Verde)',BVC:'Boa Vista (Kap Verde)'
+}).forEach(([k,v])=>{ if(!AIRPORTS[k]) AIRPORTS[k] = v; });
 /* Alle Datumsangaben eines Textes mit Position */
 function findDates(text){
   const out = [];
@@ -2870,6 +2889,24 @@ function bcbpJulianToIso(doy, refIso){
   return best;
 }
 function parseBCBP(raw, refIso){
+  const strict = parseBCBPStrict(raw, refIso);
+  if(strict && strict.every(f=>/^[A-Z]{3}$/.test(f.from) && /^[A-Z]{3}$/.test(f.to) && f.date)) return strict;
+  return parseBCBPLoose(raw, refIso) || strict;
+}
+/* gekürzte Leerzeichen: M1NACHNAME/VORNAME EABC123 FKBPMIFR 1234 339Y017C0045 … */
+function parseBCBPLoose(raw, refIso){
+  if(!raw || !/^M[1-4]/.test(raw)) return null;
+  const m = raw.match(/^M[1-4]\s*([A-Z][A-Z\-' ]*\/[A-Z\-' ]*?)\s*E?\s*([A-Z0-9]{5,7})\s*([A-Z]{3})([A-Z]{3})([A-Z0-9]{2})\s?(?:\s*)(\d{1,4}[A-Z]?)\s+(\d{3})([A-Z])\s*(\d{1,3}[A-Z])?/);
+  if(!m) return null;
+  const [last, firstRaw] = m[1].trim().split('/');
+  const first = (firstRaw||'').replace(/\s+(MR|MRS|MS|MISS|MSTR|DR)$/,'').trim();
+  const pretty = (x)=>x ? x.toLowerCase().replace(/(^|[\s-])\S/g, c=>c.toUpperCase()) : '';
+  const carrier = m[5].trim();
+  return [{airline: AIRLINE_CODES[carrier] || carrier, flightNumber: carrier + m[6].replace(/^0+/,''), date: bcbpJulianToIso(m[7], refIso),
+    from: m[3], to: m[4], departTime:'', arriveTime:'', passengerName: [pretty(first), pretty(last)].filter(Boolean).join(' '),
+    seat: (m[9]||'').replace(/^0+/,''), bookingCode: m[2], conf:'hoch', src:'Strichcode'}];
+}
+function parseBCBPStrict(raw, refIso){
   if(!raw || raw[0]!=='M' || !/^M[1-4]/.test(raw) || raw.length < 58) return null;
   const legs = parseInt(raw[1], 10);
   const name = raw.slice(2, 22).trim();
@@ -2944,7 +2981,19 @@ async function detectBarcodesInFile(file){
       if(want.length) native = new BarcodeDetector({formats: want});
     }
   }catch(e){ native = null; }
-  for(const c of canvases){
+  const crops = (c)=>{
+    const out = []; const W = c.width, H = c.height;
+    const boxes = [[0,0,1,.5],[0,.5,1,.5],[0,0,.55,.55],[.45,0,.55,.55],[0,.45,.55,.55],[.45,.45,.55,.55],[0,.25,1,.5]];
+    boxes.forEach(([x,y,w,h])=>{ const cw = Math.round(W*w), ch = Math.round(H*h); const k = Math.min(2, 2000/Math.max(cw,ch));
+      const cc = document.createElement('canvas'); cc.width = Math.round(cw*k); cc.height = Math.round(ch*k);
+      const g = cc.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0,0,cc.width,cc.height); g.imageSmoothingEnabled = false;
+      g.drawImage(c, Math.round(W*x), Math.round(H*y), cw, ch, 0, 0, cc.width, cc.height); out.push(cc); });
+    return out;
+  };
+  const tryCanvases = [...canvases];
+  for(let pass = 0; pass < 2; pass++){
+  if(pass === 1){ if(texts.length) break; tryCanvases.length = 0; canvases.forEach(c=>tryCanvases.push(...crops(c))); }
+  for(const c of tryCanvases){
     if(native){
       try{ (await native.detect(c)).forEach(b=>{ if(b.rawValue) texts.push(b.rawValue); }); }catch(e){}
     }
@@ -2958,6 +3007,8 @@ async function detectBarcodesInFile(file){
         const r = reader.decode(bmp); if(r && r.getText()) texts.push(r.getText());
       }catch(e){ /* kein Code auf dieser Seite */ }
     }
+    if(pass === 1 && texts.length) break;
+  }
   }
   return [...new Set(texts)];
 }
@@ -3051,24 +3102,117 @@ function parseStayFromText(text){
     price: parseMoney(priceRaw), currency: /CHF/.test(priceRaw) ? 'CHF' : 'EUR', conf:'mittel'};
 }
 
+/* ---- Flug-Angaben aus dem Text ergänzen (Bordkarten von Ryanair, easyJet, Eurowings, Lufthansa …):
+   Werte stehen hinter dem Feldnamen, in der Zeile darunter oder in einer Tabellenspalte darunter ---- */
+function flightFieldValue(lines, labelRe, valueRe){
+  for(let i = 0; i < lines.length; i++){
+    const ln = lines[i]; const m = ln.match(labelRe); if(!m) continue;
+    const after = ln.slice(m.index + m[0].length).replace(/^[\s:：#.\-–]+/,'');
+    let v = after.match(valueRe); if(v) return v[1] || v[0];
+    const head = ln.split(/\s{2,}|\t/), next = (lines[i+1]||'').split(/\s{2,}|\t/);
+    if(head.length >= 2 && head.length === next.length){ const k = head.findIndex(h=>labelRe.test(h)); if(k >= 0){ v = next[k].match(valueRe); if(v) return v[1] || v[0]; } }
+    for(let j = 1; j <= 2 && lines[i+j]; j++){ v = lines[i+j].match(valueRe); if(v && !labelRe.test(lines[i+j])) return v[1] || v[0]; }
+  }
+  return '';
+}
+function enrichFlightsFromText(flights, text){
+  if(!flights.length || !text) return;
+  const lines = String(text).split('\n').map(l=>l.replace(/[ \t]{2,}/g,'  ').trim()).filter(Boolean);
+  const PNR_L = /(reservierungs(?:nummer|code)|buchungs(?:nummer|code|referenz)|booking\s*(?:ref(?:erence)?|code|number)|reservation\s*(?:number|code|ref(?:erence)?)?|confirmation\s*(?:code|number)?|bestätigungs(?:nummer|code)|record\s*locator|filekey|\bpnr\b|vorgangsnummer|flight\s*booking\s*number)/i;
+  const SEAT_L = /\b(seat|sitz(?:platz)?|platz|asiento|posto|siège)\b/i;
+  const NAME_L = /\b(passenger(?:\s*name)?|passagier|fluggast|reisende[rn]?|name)\b/i;
+  const pnr = flightFieldValue(lines, PNR_L, /\b(?=[A-Z0-9]*[A-Z])(?=[A-Z0-9]*\d)?([A-Z0-9]{6})\b/);
+  const seat = flightFieldValue(lines, SEAT_L, /\b(\d{1,2}[A-K])\b/);
+  let name = flightFieldValue(lines, NAME_L, /((?:MR|MRS|MS|MISS|HERR|FRAU|DR)\.?\s+)?([A-ZÄÖÜ][A-Za-zÄÖÜäöüß'\-]+(?:[ \/][A-ZÄÖÜ][A-Za-zÄÖÜäöüß'\-]+){1,3})/);
+  if(!name){ const t = text.match(/^\s*(?:MR|MRS|MS|MISS|HERR|FRAU)\.?\s+([A-ZÄÖÜ][A-Za-zÄÖÜäöüß'\-]+(?:\s+[A-ZÄÖÜ][A-Za-zÄÖÜäöüß'\-]+){1,3})\s*$/m); if(t) name = t[1]; }
+  if(!name){ const t = text.match(/\b([A-Z]{2,}(?:[ \-][A-Z]{2,})?)\/([A-Z]{2,}(?:[ \-][A-Z]{2,})?)(?:\s+(?:MR|MRS|MS|MISS|DR))?\b/); if(t) name = t[2] + ' ' + t[1]; }
+  if(name){ name = name.replace(/^(MR|MRS|MS|MISS|HERR|FRAU|DR)\.?\s+/i,'').replace(/\s+(MR|MRS|MS|MISS|MSTR|DR)\.?$/i,'').trim();
+    if(name.includes('/')){ const [l, f] = name.split('/'); name = (f||'').trim() + ' ' + l.trim(); }
+    name = name.trim(); if(name === name.toUpperCase()) name = name.toLowerCase().replace(/(^|[\s-])\S/g, c=>c.toUpperCase()); }
+  // Flughäfen in Klammern „Karlsruhe/Baden-Baden (FKB) – Palma (PMI)“
+  const par = [...text.matchAll(/\(([A-Z]{3})\)/g)].map(x=>x[1]).filter(c=>AIRPORTS[c]);
+  const one = flights.length === 1;
+  flights.forEach(f=>{
+    if(!f.bookingCode && pnr && !/^(?:\d+)$/.test(pnr)) f.bookingCode = pnr;
+    if(one && !f.seat && seat) f.seat = seat;
+    if(one && !f.passengerName && name && name.length < 50) f.passengerName = name;
+    if(one && par.length >= 2){ if(!f.from) f.from = par[0]; if(!f.to || f.to === f.from) f.to = par.find(c=>c !== f.from) || f.to; }
+    if(!f.airline && f.flightNumber){ const c = f.flightNumber.slice(0,2); if(AIRLINE_CODES[c]) f.airline = AIRLINE_CODES[c]; }
+  });
+}
+
+/* ---- Sonstige Unterlagen: Art und Nummer erraten (Versicherung, Mietwagen, Visum, Bahn, Fähre …) ---- */
+const DOC_KINDS = [[/reiseversicherung|reiserücktritt|auslandskranken|travel\s+insurance|versicherungsschein|versicherungsbestätigung|policennummer|hanse\s?merkur|ergo\s+reise|allianz\s+travel|europ(?:ä|ae)ische\s+reise/i,'Reiseversicherung'],
+  [/mietwagen|car\s+rental|rental\s+agreement|mietvertrag|sixt|europcar|hertz|\bavis\b|enterprise\s+rent|goldcar|cicar|sunny\s?cars|billiger-?mietwagen|check24\s+mietwagen|autoreisen|centauro|record\s+go|fireflly|firefly/i,'Mietwagen'],
+  [/\besta\b|electronic\s+travel\s+authori|\beta\b|\betias\b|\bvisum\b|e-?visa\b|tourist\s+visa|visa\s+(?:application|approval|grant)|einreisegenehmigung|arrival\s+card|einreiseformular/i,'Einreise / Visum'],
+  [/deutsche\s+bahn|db\s+fernverkehr|bahn\.de|bahncard|zugbindung|fahrkarte|sparpreis|flexpreis|online-?ticket.*\bice\b|trenitalia|italo|sncf|ouigo|renfe|\böbb\b|\bsbb\b|flixtrain|flixbus/i,'Bahn- / Busticket'],
+  [/fähre|ferry|ferries|naviera\s+armas|fred\.?\s+olsen|grimaldi|moby|corsica\s+ferries|bale(?:a|à)ria|trasmed|porto\s+santo\s+line|smyril|hurtigruten|color\s+line|stena|tt-?line|finnlines/i,'Fähre'],
+  [/parkplatz|parkhaus|parken\b|parking|holiday\s?extras|parkos|parkvia|valet/i,'Parken'],
+  [/transfer|shuttle|holiday\s?taxis|hoppa|suntransfers|welcome\s?pickups|airport\s+pick-?up/i,'Transfer'],
+  [/pauschalreise|reisebestätigung|reiseanmeldung|reisebüro|\btui\b|dertour|jahn\s+reisen|\bfti\b|alltours|schauinsland|bentour|lastminute|reiseunterlagen/i,'Reisebestätigung'],
+  [/impfpass|impfnachweis|vaccination|gelbfieber/i,'Impfnachweis'],
+  [/reisepass|personalausweis|passport|identity\s+card/i,'Ausweisdokument'],
+  [/rechnung|invoice|quittung|receipt/i,'Rechnung']];
+function guessDocInfo(text, fileName){
+  const t = String(text||'');
+  const kind = (DOC_KINDS.find(([re])=>re.test(t)) || [])[1] || '';
+  let value = findBookingCode(t);
+  if(!value){
+    const m = t.match(/(?:policen?-?(?:nummer|nr\.?)|versicherungs(?:nummer|schein-?nr\.?)|vertrags(?:nummer|-?nr\.?)|mietvertrag(?:snummer)?|reservierungs(?:nummer|code)|confirmation\s*(?:number|code)?|booking\s*(?:ref(?:erence)?|number|code)|auftrags(?:nummer|-?nr\.?)|bestell(?:nummer|code)|ticket-?(?:nummer|nr\.?)|antragsnummer|application\s+number|kundennummer)\s*[:#.]?\s*([A-Z0-9][A-Z0-9\-\/]{3,24})/i);
+    if(m && /\d/.test(m[1])) value = m[1].toUpperCase().replace(/[\-\/]+$/,'');
+  }
+  let label = kind;
+  const prov = t.match(/\b(HanseMerkur|ERGO|Allianz|AXA|Sixt|Europcar|Hertz|Avis|Enterprise|Goldcar|Cicar|Sunny Cars|Centauro|Deutsche Bahn|Trenitalia|SNCF|ÖBB|SBB|FlixBus|FlixTrain|Naviera Armas|Fred\. Olsen|Grimaldi|Moby|Balearia|Baleària|Porto Santo Line|Holiday Extras|Parkos|HolidayTaxis|TUI|DERTOUR|alltours|FTI|Schauinsland)\b/i);
+  if(label && prov) label += ' ' + prov[1];
+  if(!label) label = (fileName||'').replace(/\.[a-z0-9]+$/i,'').replace(/[_]+/g,' ').trim().slice(0, 60) || 'Unterlage';
+  return {label, value, kind};
+}
+/* Datei in „Reiseunterlagen“ oder „Unterlagen“ gewählt: erst die Gesamtauswertung, sonst Art und Nummer vorschlagen */
+async function onDocFormFileSelected(file, kind){
+  const setBox = (html)=>{ const b = document.getElementById('new-'+kind+'-scan'); if(b) b.innerHTML = html; };
+  setBox('<p class="hint-text" style="margin:0 0 8px;">⏳ Lese Unterlage …</p>');
+  const trip = trips.find(t=>t.id===state.tripId);
+  let r = null;
+  try{ r = await analyzeTravelDoc(file, trip); }catch(e){}
+  if(r && (r.flights.length || r.stay || r.activity)){
+    const ok = await startDocReview(file, kind, null, r);
+    if(ok) return;
+  }
+  const text = (r && r.text) || '';
+  state.lastScanText = text;
+  const g = guessDocInfo(text, file.name);
+  const set = (id, v)=>{ const el = document.getElementById(id); if(el && v && !el.value) el.value = v; };
+  set('new-'+kind+'-label', g.label); set('new-'+kind+'-value', g.value);
+  const found = [g.kind ? 'Art: ' + g.kind : '', g.value ? 'Nummer' : ''].filter(Boolean);
+  setBox(`<p class="hint-text" style="margin:0 0 6px;">${escapeHtml(text.trim() ? (found.length ? '✓ Erkannt: ' + found.join(', ') + ' · bitte prüfen' : 'Kein Flug, Hotel oder Ticket erkannt – Datei wird als Unterlage gespeichert. Bitte Bezeichnung prüfen.') : '⚠️ Aus der Datei ließ sich kein Text lesen – sie wird trotzdem angehängt.')}</p>
+    ${text.trim() ? `<details class="scan-text"><summary>Erkannten Text anzeigen</summary>
+      <textarea class="input" readonly rows="8" style="font-size:12px;margin:6px 0;">${escapeHtml(text.trim().slice(0, 6000))}</textarea>
+      <button type="button" class="btn" data-action="copy-scan-text">Text kopieren</button></details>` : ''}`);
+}
+
 /* ---- Gesamtauswertung ---- */
 async function analyzeTravelDoc(file, trip){
   const res = {flights:[], stay:null, dateFrom:'', dateTo:'', buchungsdatum:'', destIds:[], usedBarcode:false, text:''};
   const ref = (trip && trip.dateFrom) || todayIso();
+  let codesRead = [];
   try{
     const codes = await detectBarcodesInFile(file);
+    codesRead = codes || []; res.codesRaw = codesRead;
     codes.forEach(c=>{ const f = parseBCBP(c, ref); if(f){ res.flights.push(...f); res.usedBarcode = true; } });
   }catch(e){}
   let text = '';
   try{ text = await extractTextFromAnyFile(file) || ''; }catch(e){}
+  const isPdf = /\.pdf$/i.test(file.name) || file.type === 'application/pdf';
+  if(isPdf && text.replace(/\s/g,'').length < 40 && !res.flights.length){ try{ text = await ocrPdfPages(file); }catch(e){} }
   res.text = text;
   if(text){
     const tf = parseFlightSegments(text);
     tf.forEach(f=>{
       const same = res.flights.find(x=>x.flightNumber && x.flightNumber===f.flightNumber);
-      if(same){ ['departTime','arriveTime','date','airline'].forEach(k=>{ if(!same[k] && f[k]) same[k] = f[k]; }); }
+      if(same){ ['departTime','arriveTime','date','airline','from','to'].forEach(k=>{ if(!same[k] && f[k]) same[k] = f[k]; }); }
       else res.flights.push(f);
     });
+    enrichFlightsFromText(res.flights, text);
     res.stay = parseCruiseFromText(text) || parseStayFromText(text);
     const old = parseBookingText(text);
     res.buchungsdatum = old.buchungsdatum || (res.stay && res.stay.bookedOn) || '';
@@ -3076,22 +3220,40 @@ async function analyzeTravelDoc(file, trip){
     if(!res.flights.length && !res.stay){ res.dateFrom = old.dateFrom || ''; res.dateTo = old.dateTo || ''; }
   }
   if(res.flights.length && res.stay && !res.stay.name && res.stay.kind!=='schiff') res.stay = null;
+  /* Ausflugs-/Eintrittsticket? (nur wenn kein Flug und keine echte Buchung mit Zeitraum) */
+  if(text && !res.flights.length && !(res.stay && (res.stay.kind==='schiff' || (res.stay.from && res.stay.to)))){
+    let pages = 1;
+    if(isPdf){ try{ if(await ensureLib('pdf')){ const pdf = await pdfjsLib.getDocument({data: await file.arrayBuffer()}).promise; pages = pdf.numPages; } }catch(e){} }
+    const p = parseActivityTicketText(text, {pages});
+    const ticketish = /\b(e-?tickets?|tickets?|voucher|eintrittskarten?|eintritt|einlass|admission|entry|teilnehmer|participants?|erwachsene?r?|adults?)\b/i.test(text) || (p.provider && !/booking\.com/i.test(p.provider));
+    if(ticketish && p.title && (p.date || p.bookingCode)){
+      if(!p.bookingCode && codesRead.length){ const c = codesRead.find(x=>/^[A-Z0-9][A-Z0-9\-\/]{3,40}$/i.test(x.trim())); if(c) p.bookingCode = c.trim(); }
+      if(!p.count && codesRead.length > 1) p.count = codesRead.length;
+      if(!p.date && trip && isDayTrip(trip) && trip.dateFrom) p.date = trip.dateFrom;
+      res.activity = {title:p.title, date:p.date, time:p.time, location:p.location, bookingCode:p.bookingCode, notes:activityTicketNotes(p), include:true};
+      res.stay = null; res.dateFrom = ''; res.dateTo = '';
+      if(p.date && trip && !trip.dateFrom && isShortTrip(trip)){ res.dateFrom = p.date; res.dateTo = p.date; }
+    }
+  }
   const fd = res.flights.map(f=>f.date).filter(Boolean).sort();
   if(fd.length){ res.dateFrom = fd[0]; res.dateTo = fd.length > 1 ? fd[fd.length-1] : (res.stay && res.stay.to) || ''; }
   else if(res.stay){ res.dateFrom = res.stay.from; res.dateTo = res.stay.to; }
   res.flights.forEach(f=>{ f.include = true; });
   if(res.stay) res.stay.include = true;
+  if(res.activity && codesRead.length) res.usedBarcode = true;
   return res;
 }
-async function startDocReview(file, ctx, existingFileId){
+async function startDocReview(file, ctx, existingFileId, preRes){
   const trip = trips.find(t=>t.id===state.tripId);
   if(!trip){ showToast('Keine aktive Reise gefunden.'); return; }
-  showToast(file.type.startsWith('image/') ? 'Lese Strichcode und Text im Bild … das kann einen Moment dauern.' : 'Lese Unterlagen …');
-  const r = await analyzeTravelDoc(file, trip);
-  if(!r.flights.length && !r.stay && !r.dateFrom){
-    showToast('Leider nichts erkannt – bitte die Angaben von Hand eintragen.');
+  if(!preRes) showToast(file.type.startsWith('image/') ? 'Lese Strichcode und Text im Bild … das kann einen Moment dauern.' : 'Lese Unterlagen …');
+  const r = preRes || await analyzeTravelDoc(file, trip);
+  if(!r.flights.length && !r.stay && !r.dateFrom && !r.activity){
+    if(!preRes) showToast('Leider nichts erkannt – bitte die Angaben von Hand eintragen.');
     return false;
   }
+  if(ctx==='traveldoc') state.addingTravelDoc = false;
+  if(ctx==='tripdoc') state.addingTripDoc = false;
   let fileId = existingFileId || null;
   if(!fileId){ try{ fileId = await storeAttachedFile(file); }catch(e){} }
   r.fileExisting = !!existingFileId;
@@ -3104,7 +3266,7 @@ async function startDocReview(file, ctx, existingFileId){
 }
 function renderDocReview(trip){
   const r = state.docReview; if(!r) return '';
-  const fld = (kind, i, k, label, type, w)=>`<label class="wish-field" ${w ? `style="grid-column:span ${w}"` : ''}><span>${label}</span><input class="input" ${type ? `type="${type}"` : ''} data-rev="${kind}" data-i="${i}" data-k="${k}" value="${escapeHtml((kind==='f' ? r.flights[i] : r.stay)[k]||'')}"></label>`;
+  const fld = (kind, i, k, label, type, w)=>`<label class="wish-field" ${w ? `style="grid-column:span ${w}"` : ''}><span>${label}</span><input class="input" ${type ? `type="${type}"` : ''} data-rev="${kind}" data-i="${i}" data-k="${k}" value="${escapeHtml(((kind==='f' ? r.flights[i] : kind==='a' ? r.activity : r.stay)||{})[k]||'')}"></label>`;
   const badge = (conf, src)=> conf==='hoch' ? `<span class="rev-badge ok">✓ ${src} – sicher</span>` : `<span class="rev-badge chk">${src} – bitte prüfen</span>`;
   const flights = r.flights.map((f,i)=>`
     <div class="rev-item ${f.include?'':'off'}">
@@ -3152,18 +3314,35 @@ function renderDocReview(trip){
         ${fld('s',0,'address','Adresse','',2)}
       </div>` : ''}
     </div>` : '';
+  const a = r.activity;
+  const act = a ? `
+    <div class="rev-item ${a.include?'':'off'}">
+      <label class="rev-head"><input type="checkbox" data-rev-inc="a" ${a.include?'checked':''}><b>🎟 ${escapeHtml(a.title || 'Ausflugsticket')}</b>${badge('mittel','Text')}</label>
+      ${a.include ? `<div class="rev-grid">
+        ${fld('a',0,'title','Bezeichnung','',2)}
+        ${fld('a',0,'date','Datum','date')}${fld('a',0,'time','Uhrzeit','time')}
+        ${fld('a',0,'location','Ort','',2)}
+        ${fld('a',0,'bookingCode','Buchungscode','',2)}
+        ${fld('a',0,'notes','Notizen','',2)}
+      </div>` : ''}
+    </div>` : '';
   const dests = (r.destIds||[]).filter(id=>!trip.destIds.includes(id)).map(id=>destinations.find(d=>d.id===id)).filter(Boolean);
   return `<div class="pg-card docrev">
     <div class="docrev-head"><div><div class="bk-kicker">Das habe ich erkannt</div><div class="docrev-file">${escapeHtml(r.fileName||'')}</div></div>
       ${r.usedBarcode ? '<span class="rev-badge ok">Strichcode gelesen</span>' : ''}</div>
     ${r.dateFrom && !(trip.dateFrom===r.dateFrom && (trip.dateTo===(r.dateTo||r.dateFrom))) ? `<label class="rev-head rev-dates"><input type="checkbox" data-rev-inc="d" ${r.setDates?'checked':''}> Reisezeitraum ${escapeHtml(formatDateRangeDe(r.dateFrom, r.dateTo||r.dateFrom))} übernehmen${trip.dateFrom ? ` <span class="hint-text" style="margin:0;">(bisher ${escapeHtml(formatDateRangeDe(trip.dateFrom, trip.dateTo))})</span>` : ''}</label>` : ''}
-    ${flights}${stay}
+    ${flights}${stay}${act}
     ${dests.length ? `<div class="hint-text">Passender Reiseführer: ${dests.map(d=>d.flag+' '+escapeHtml(d.name)).join(', ')} – wird verknüpft.</div>` : ''}
     <div class="form-actions">
       <button type="button" class="btn btn-add" data-action="rev-accept" style="flex:1;">Übernehmen</button>
       <button type="button" class="btn" data-action="rev-cancel">Verwerfen</button>
     </div>
-    <p class="hint-text" style="margin:8px 0 0;">${r.flights.some(f=>f.include) ? 'Die Datei wird an die übernommenen Flüge angehängt.' : 'Die Datei wird unter Unterlagen gespeichert.'} Alles lässt sich danach noch bearbeiten.</p>
+    ${r.ctx==='traveldoc' || r.ctx==='tripdoc' ? `<button type="button" class="btn" data-action="rev-asdoc" style="width:100%;margin-top:8px;">Nur als ${r.ctx==='traveldoc' ? 'Reiseunterlage' : 'Unterlage'} speichern</button>` : ''}
+    ${(r.text||'').trim() || (r.codesRaw||[]).length ? `<details class="scan-text" style="margin-top:10px;"><summary>Erkannten Text${(r.codesRaw||[]).length ? ' und Strichcode' : ''} anzeigen</summary>
+      <textarea class="input" readonly rows="8" style="font-size:12px;margin:6px 0;">${escapeHtml(((r.codesRaw||[]).length ? '[Strichcode]\n' + r.codesRaw.join('\n') + '\n\n[Text]\n' : '') + (r.text||'').trim().slice(0, 6000))}</textarea>
+      <button type="button" class="btn" data-action="copy-scan-text" data-src="rev">Text kopieren</button>
+      <p class="hint-text" style="margin:6px 0 0;">Fehlt etwas? Schick mir diesen Text – dann passe ich die Auswertung an.</p></details>` : ''}
+    <p class="hint-text" style="margin:8px 0 0;">${r.flights.some(f=>f.include) ? 'Die Datei wird an die übernommenen Flüge angehängt.' : (a && a.include ? 'Die Datei wird an das Ausflugsticket angehängt.' : 'Die Datei wird unter Unterlagen gespeichert.')} Alles lässt sich danach noch bearbeiten.</p>
   </div>`;
 }
 async function acceptDocReview(){
@@ -3193,6 +3372,15 @@ async function acceptDocReview(){
     shipStay = addStayFromImport(trip, r.stay); nS++;
   }
   if(r.setDates && r.dateFrom){ trip.dateFrom = r.dateFrom; if(r.dateTo) trip.dateTo = r.dateTo; }
+  let nA = 0;
+  if(r.activity && r.activity.include){
+    const a = r.activity; trip.activityTickets = trip.activityTickets || [];
+    const data = {title:(a.title||'').trim() || 'Ausflugsticket', date:a.date||'', time:a.time||'', location:(a.location||'').trim(), bookingCode:(a.bookingCode||'').trim(), notes:(a.notes||'').trim()};
+    const dup = trip.activityTickets.find(t=>(data.bookingCode && t.bookingCode===data.bookingCode) || (normName(t.title)===normName(data.title) && t.date===data.date));
+    if(dup){ Object.keys(data).forEach(k=>{ if(data[k]) dup[k] = data[k]; }); if(!dup.photoId && r.fileId) dup.photoId = r.fileId; }
+    else { const tk = Object.assign({id:genId(), photoId:r.fileId||null}, data); trip.activityTickets.push(tk); syncActivityToDayPlan(trip, tk); }
+    nA++;
+  }
   if(shipStay && shipStay.kind==='schiff'){
     if(!trip.dateFrom && shipStay.from){ trip.dateFrom = shipStay.from; trip.dateTo = shipStay.to || shipStay.from; }
     if(trip.type!=='Schiffsreise' && (shipStay.ports||[]).length) trip.type = 'Schiffsreise';
@@ -3200,11 +3388,11 @@ async function acceptDocReview(){
   }
   if(r.buchungsdatum && !trip.buchungsdatum) trip.buchungsdatum = r.buchungsdatum;
   (r.destIds||[]).forEach(id=>{ if(trip.destIds.length<3 && !trip.destIds.includes(id)) trip.destIds.push(id); });
-  if(!nF && r.fileId && nS && !r.fileExisting){ trip.documents = trip.documents || []; trip.documents.push({id:genId(), label:'Buchung ' + (r.stay.name||'Unterkunft'), value:r.stay.bookingCode || r.fileName || '', fileId:r.fileId}); }
+  if(!nF && !nA && r.fileId && nS && !r.fileExisting){ const list = r.ctx==='traveldoc' ? (trip.travelDocs = trip.travelDocs || []) : (trip.documents = trip.documents || []); list.push({id:genId(), label:'Buchung ' + (r.stay.name||'Unterkunft'), value:r.stay.bookingCode || r.fileName || '', fileId:r.fileId}); }
   state.docReview = null;
   await saveTrips(); await ensureLinkedGuidesLoaded(trip);
   render();
-  showToast([nF ? (nF===1 ? '1 Flug' : `${nF} Flüge`) : '', nS ? (r.stay && r.stay.kind==='schiff' ? 'Schiff' : 'Unterkunft') : ''].filter(Boolean).join(' und ') + (nF||nS ? ' übernommen.' : 'Übernommen.'));
+  showToast([nF ? (nF===1 ? '1 Flug' : `${nF} Flüge`) : '', nS ? (r.stay && r.stay.kind==='schiff' ? 'Schiff' : 'Unterkunft') : '', nA ? 'Ausflugsticket' : ''].filter(Boolean).join(' und ') + (nF||nS||nA ? ' übernommen.' : 'Übernommen.'));
 }
 
 /* ===================== v2.2 Kurztrips, Schiffsreisen, Restaurant-Links ===================== */
@@ -4376,6 +4564,8 @@ async function renderHomeDashboard(){
         <label class="field-label">${addTripKind()==='tag' ? 'Wohin?' : 'Reiseziel'}</label>
         <input class="input" id="new-trip-dest" style="margin-bottom:8px;" placeholder="${addTripKind()==='tag' ? 'z.B. Heidelberg' : addTripKind()==='we' ? 'z.B. Hamburg' : 'z.B. Kreta'}" autocomplete="off" value="${escapeHtml((state.addTripDraft||{}).dest||'')}">
         <p class="hint-text" style="margin-top:-4px;margin-bottom:10px;">Ein passender Reiseführer wird automatisch verknüpft, falls einer existiert.</p>
+        ${addTripKind()==='tag' ? '' : `<label class="field-label">Reisename (optional)</label>
+        <input class="input" id="new-trip-name" style="margin-bottom:10px;" placeholder="z.B. WildeHilde Reise" value="${escapeHtml((state.addTripDraft||{}).name||'')}">`}
         <div style="display:flex;gap:8px;margin-bottom:8px;">
           <div style="flex:1;">
             <label class="field-label">${addTripKind()==='tag' ? 'Datum' : 'Von'}</label>
@@ -4933,7 +5123,7 @@ async function confirmAddTripQuick(){
   if(type==='Tagesausflug') dateTo = dateFrom;
   if(type==='Wochenendtrip' && dateFrom && !dateTo) dateTo = isoAdd(dateFrom, 2);
   const trip = {id:genId(), dateFrom: dateFrom||null, dateTo: dateTo||null, buchungsdatum:null, hotelName:'', type, companions:'',
-    destIds: matchedDest ? [matchedDest.id] : [], destName,
+    destIds: matchedDest ? [matchedDest.id] : [], destName, customName: ((document.getElementById('new-trip-name')||{}).value||'').trim(),
     documents:[], travelDocs:[], tickets:[], activityTickets:[], diary:[], photoIds:[], dayPlan:[], budget:[], photoDayAssignments:{}, coverPhotoId:null};
   trips.push(trip);
   state.isDraftTrip = true;
@@ -4948,7 +5138,7 @@ async function newTripFromBooking(file){
   const matchedDest = destName ? findMatchingDestination(destName) : null;
   const dateFrom = v('new-trip-datefrom'), dateTo = v('new-trip-dateto');
   const trip = {id:genId(), dateFrom: dateFrom||null, dateTo: dateTo||dateFrom||null, buchungsdatum:null, hotelName:'', type, companions:'',
-    destIds: matchedDest ? [matchedDest.id] : [], destName,
+    destIds: matchedDest ? [matchedDest.id] : [], destName, customName: ((document.getElementById('new-trip-name')||{}).value||'').trim(),
     documents:[], travelDocs:[], tickets:[], activityTickets:[], diary:[], photoIds:[], dayPlan:[], budget:[], photoDayAssignments:{}, coverPhotoId:null};
   trips.push(trip);
   state.isDraftTrip = true;
@@ -5030,6 +5220,7 @@ function findMatchingDestination(text){
   return null;
 }
 function getTripDisplayName(trip){
+  if(trip.customName && trip.customName.trim()) return trip.customName.trim();
   const linkedDests = (trip.destIds||[]).map(id=>destinations.find(d=>d.id===id)).filter(Boolean);
   if(linkedDests.length) return linkedDests.map(d=>d.name).join(' & ');
   if(trip.destName && trip.destName.trim()) return trip.destName.trim();
@@ -5088,7 +5279,8 @@ const TK_TICKETNO_LABEL = /(ticket\s*-?(?:nummer|nr\.?|number|no\.?|code|id)|kar
 const TK_LOC_LABEL = /^(veranstaltungsort|ort\s+der\s+veranstaltung|spielstätte|spielort|location|venue|treffpunkt|meeting\s*point|meeting\s*place|adresse|address|where|wo|abfahrt(?:sort|sstelle|shaltestelle)?|abfahrt\s+ab|abholort|abholung|pick-?\s?up(?:\s*(?:point|location))?|einstieg|zustieg|start(?:punkt|ort)|departure\s*(?:point|location|place)|pick-?up\s*location|ort)\b\s*[:：]?\s*(.*)$/i;
 const TK_TITLE_LABEL = /^(veranstaltung|event|aktivität|activity|tour|produkt|product|angebot|ausflug|erlebnis|titel|title|vorstellung|leistung|artikel|ticket\s+für|ticket\s+for|tickets?\s*:|eintritt\s*:|experience|option)\s*[:：]\s*(.*)$/i;
 const TK_BOILER = /^(ticketdirect|fan-?ticket|e-?tickets?|tickets?|ihr(?:e)?\s+tickets?|your\s+tickets?|mein\s+ticket|voucher|e-?voucher|gutschein|print\s?@\s?home|mobile[-\s]?ticket|online-?ticket|eintrittskarten?|bestellbestätigung|buchungsbestätigung|reservierungsbestätigung|auftragsbestätigung|order\s+confirmation|booking\s+confirmation|rechnung|quittung|beleg|seite\s+\d+.*|page\s+\d+.*|\d+\s*(?:von|of|\/)\s*\d+|vielen\s+dank.*|thank\s+you.*|hallo.*|hello.*|hi\s.*|liebe.*|dear.*|bitte.*|please.*|wichtig.*|important.*|hinweis.*|hinweise.*|informationen.*|details|booking\s+details|buchungsdetails|ticketinformationen|ticket\s+information|your\s+booking|ihre\s+buchung|lead\s+traveler.*|ticketinhaber.*|name.*|preis.*|price.*|total.*|summe.*|gesamt.*)$/i;
-const TK_NOT_TITLE = /(reference|referenz|booking\s+ref|lead\s+traveler|supplier|anbieter\s*:|veranstalter\s*:|ticketinhaber|@|https?:|www\.|€|\bEUR\b|\bUSD\b|mwst|ust\.|steuer|gebühr|bestell|nummer|code\b|barcode|qr-|seite\s\d|agb|geschäftsbeding|impressum|gmbh|\bag\b|e\.\s?v\.|hrb|registergericht|telefon|tel\.|fax|e-mail|kundenservice|customer\s+service|support|hotline|stornierung|cancellation|widerruf|scan|einlass\s+nur|nicht\s+übertragbar|non-?transferable|gültig\s+nur|valid\s+only|ausdruck|print|smartphone|handy|bildschirm)/i;
+const TK_NOT_TITLE = /(\bbitte\b|\bplease\b|vorzeig|zeigen\s+sie|am\s+eingang|at\s+the\s+entrance|show\s+this|gültiges\s+ticket|valid\s+ticket|reference|referenz|booking\s+ref|lead\s+traveler|supplier|anbieter\s*:|veranstalter\s*:|ticketinhaber|@|https?:|www\.|€|\bEUR\b|\bUSD\b|mwst|ust\.|steuer|gebühr|bestell|nummer|code\b|barcode|qr-|seite\s\d|agb|geschäftsbeding|impressum|gmbh|\bag\b|e\.\s?v\.|hrb|registergericht|telefon|tel\.|fax|e-mail|kundenservice|customer\s+service|support|hotline|stornierung|cancellation|widerruf|scan|einlass\s+nur|nicht\s+übertragbar|non-?transferable|gültig\s+nur|valid\s+only|ausdruck|print|smartphone|handy|bildschirm)/i;
+const TK_FIELD_LABEL = /^(datum|date|zeit|time|uhrzeit|ort|name|vorname|nachname|preis|price|option|teilnehmer|participants?|travel(?:l)?ers?|reisende|gäste|guests|status|sprache|language|dauer|duration|anbieter|supplier|veranstalter|organi[sz]er|kategorie|category|typ|type|tarif|ermäßigung|reihe|platz|block|sitz|seat|row|gate|eingang|entrance|bereich|area|zone|tickets?|anzahl|qty|quantity|kontakt|contact|telefon|phone|e-?mail|hinweis|hinweise|note|notes|zahlungsart|payment|bestellung|order|buchung|booking|referenz|reference|code|nr|nummer|number|gültig|valid|einlass|beginn|start|ende|end|treffpunkt|meeting point|adresse|address|abfahrt|departure|ankunft|arrival)$/i;
 const TK_EVENT_WORDS = /(weihnachtsmarkt|markt|tour|führung|fuehrung|eintritt|museum|konzert|ausflug|fahrt|besichtigung|show|festival|park|boot|schiff|wanderung|kreuzfahrt|transfer|shuttle|erlebnis|tasting|verkostung|workshop|kurs|excursion|admission|entry|cruise|trip|visit|tickets?|zoo|aquarium|ausstellung|exhibition|theater|oper|musical|spiel|match|stadion|seilbahn|bahn|bergbahn|thermen?|therme|spa|safari|tauchen|schnorchel|kajak|segway|e-?bike|food|wein|wine|dinner|brunch|bootstour|rundfahrt|rundflug|helikopter|kloster|burg|schloss|palast|kathedrale|basilika|tempel|höhle|caves?|vulkan|gondel|lift)/i;
 
 function tkLines(text){ return String(text||'').split('\n').map(l=>l.replace(/[ \t]{2,}/g,'  ').replace(/[ \t]/g,c=>c).trim()).filter(Boolean); }
@@ -5117,7 +5309,10 @@ function tkTimesInLine(line){
     if(m[1]!==undefined){
       // 05.12 (Datum) nicht als Uhrzeit lesen
       if(m[0].includes('.') && !/uhr|h\b/i.test(m[0]) && /\d\.\d{1,2}\.?\s?(\d{2,4})?/.test(line.slice(Math.max(0,m.index-3), m.index+m[0].length+5))) continue;
-      out.push(pad2(+m[1])+':'+m[2]);
+      let h = +m[1];
+      const ap = line.slice(m.index + m[0].length).match(/^\s*([ap])\.?\s?m\.?\b/i);
+      if(ap && h <= 12){ h = h % 12; if(ap[1].toLowerCase()==='p') h += 12; re.lastIndex = m.index + m[0].length + ap[0].length; }
+      out.push(pad2(h)+':'+m[2]);
     } else { let h = +m[3] % 12; if(m[5].toLowerCase()==='p') h += 12; out.push(pad2(h)+':'+(m[4]||'00')); }
   }
   return out;
@@ -5129,8 +5324,12 @@ function tkLabelValue(lines, i, re){
   return v.replace(/^[:：#\-–\s]+/,'').trim();
 }
 function tkCleanCode(v){
-  const m = String(v||'').toUpperCase().match(/\b(?=[A-Z0-9\-\/]*\d)[A-Z0-9][A-Z0-9\-\/]{3,29}\b|\b[A-Z]{5,8}\b/);
-  return m ? m[0].replace(/[\-\/]+$/,'') : '';
+  v = String(v||'');
+  const B = '(?<![A-Za-zÄÖÜäöüß0-9])', E = '(?![A-Za-zÄÖÜäöüß0-9])';
+  let m = v.match(new RegExp(B + '(?=[A-Za-z0-9\\-\\/]*\\d)[A-Za-z0-9][A-Za-z0-9\\-\\/]{3,29}' + E));
+  if(m) return m[0].toUpperCase().replace(/[\-\/]+$/,'');
+  m = v.match(new RegExp(B + '[A-Z]{5,8}' + E));      // reiner Buchstaben-Code nur in Großschreibung (z. B. pretix „TQRWZ“)
+  return m ? m[0] : '';
 }
 
 function parseActivityTicketText(text, opts){
@@ -5263,19 +5462,25 @@ function parseActivityTicketText(text, opts){
   }
   if(!r.title){
     let best = null;
-    lines.slice(0, 30).forEach((ln, i)=>{
-      if(ln.length < 6 || ln.length > 110) return;
+    const tidy = (x)=>x.replace(/^[^A-Za-zÄÖÜäöü0-9„"“]+/,'').replace(/[^A-Za-zÄÖÜäöüß0-9).!?"“”]+$/,'').trim();
+    const L = lines.map(tidy);
+    L.slice(0, 30).forEach((ln0, i)=>{
+      let ln = ln0;
+      // umbrochener Titel: Zeile endet mit „in der“, „&“, „:“, „–“ … → nächste Zeile anhängen
+      if(/(\s(in|der|die|das|den|dem|des|mit|und|von|zur|zum|im|am|an|auf|bei|nach|ab|für|ohne|inkl\.?|to|the|and|with|of|in|at|for|from|de|del|du|la|le|y|e|a)|[&:–\-,])$/i.test(ln) && L[i+1] && !tkDatesInLine(L[i+1]).length && !TK_NOT_TITLE.test(L[i+1]) && (ln + ' ' + L[i+1]).length <= 120) ln = ln + ' ' + L[i+1];
+      if(ln.length < 6 || ln.length > 120) return;
       if(TK_BOILER.test(ln) || TK_NOT_TITLE.test(ln)) return;
       if(/[:：]$/.test(ln)) return;
-      const lab = ln.match(/^([A-Za-zÄÖÜäöü\s\-]{2,25}):\s*(.*)$/);              // „Feld: kurzer Wert“ ist eine Beschriftung, „Lisbon: Sintra … Tour“ ein Titel
-      if(lab && (lab[2].split(/\s+/).length < 4 || /\d/.test(lab[2]) && lab[2].split(/\s+/).length < 6)) return;
+      const lab = ln.match(/^([A-Za-zÄÖÜäöü\s\-]{2,25}):\s*(.*)$/);              // „Datum: …“ ist eine Beschriftung, „Titisee: Bootsfahrt“ ein Titel
+      if(lab && TK_FIELD_LABEL.test(lab[1].trim())) return;
       if(TK_CODE_LABEL.test(ln) || TK_TICKETNO_LABEL.test(ln)) return;
       const letters = (ln.match(/[A-Za-zÄÖÜäöüß]/g)||[]).length; if(letters < ln.length*0.55) return;
       if(TICKET_PROVIDERS.some(([n])=>ln.toLowerCase()===n.toLowerCase())) return;
       if(r.location && ln === r.location) return;
       if(/^(herr|frau|mr\.?|mrs\.?|ms\.?)\s/i.test(ln)) return;
       let s = 0;
-      if(TK_EVENT_WORDS.test(ln)) s += 4;
+      if(TK_EVENT_WORDS.test(ln.replace(/\b(e-?tickets?|tickets?|eintritt|admission|entry)\b/gi,''))) s += 4;
+      else if(/\b(tickets?|eintritt|admission|entry)\b/i.test(ln)) s += 2;
       if(tkDatesInLine(ln).length) s -= 2;
       if(ln.length >= 14 && ln.length <= 80) s += 1;
       if(/\s[–—-]\s/.test(ln)) s += 1;
@@ -5587,6 +5792,11 @@ function renderTripReisedatenTab(trip){
       <p class="hint-text" style="margin:6px 0 0;">${trip.ausflug ? `Eingelesen: ${escapeHtml(trip.ausflug.fileName||plan)}. Orte, Tipps und Packliste findest du unter <button type="button" class="link-btn" data-action="switch-trip-tab" data-tab="infos">Infos &amp; Orte</button>.` : dayTrip ? 'Füllt Tagesplan, Orte, Restaurants, Budget und Packliste.' : 'Optional: füllt Tagesplan, Orte, Restaurants, Budget, Unterkunft und Packliste.'}</p>
     </div>
     <div class="field-group">
+      <label class="field-label">Reisename</label>
+      <input class="input" data-trip-field="customName" value="${escapeHtml(trip.customName||'')}" placeholder="${escapeHtml((()=>{ const ld = (trip.destIds||[]).map(id=>destinations.find(d=>d.id===id)).filter(Boolean); return ld.length ? ld.map(d=>d.name).join(' & ') : (trip.destName||'z.B. WildeHilde Reise'); })())}">
+      <p class="hint-text" style="margin-top:4px;margin-bottom:0;">Optional – leer lassen, dann heißt die Reise wie ihr Ziel.</p>
+    </div>
+    <div class="field-group">
       <label class="field-label">Reiseziel</label>
       <input class="input" data-trip-field="destName" value="${escapeHtml(trip.destName || (linkedDest ? linkedDest.name : ''))}" placeholder="z.B. Kreta">
       <p class="hint-text" style="margin-top:4px;margin-bottom:0;">${linkedDest ? `Verknüpfter Reiseführer: ${linkedDest.flag||''} ${escapeHtml(linkedDest.name)}` : 'Ein passender Reiseführer wird automatisch verknüpft, falls einer existiert.'}</p>
@@ -5744,6 +5954,7 @@ function renderTicketCard(t){
   return `<div class="ticket-card">
     <div class="ticket-main">
       <div class="ticket-route">${escapeHtml(t.from||'?')} → ${escapeHtml(t.to||'?')}</div>
+      ${AIRPORTS[t.from] || AIRPORTS[t.to] ? `<div class="ticket-sub">${escapeHtml(AIRPORTS[t.from] || t.from || '?')} → ${escapeHtml(AIRPORTS[t.to] || t.to || '?')}</div>` : ''}
       ${subLine? `<div class="ticket-sub">${subLine}</div>`:''}
       ${t.date? `<div class="ticket-sub">${formatDateDe(t.date)}</div>` : ''}
       ${timesHtml}
@@ -6057,8 +6268,9 @@ function renderTripUnterlagenTab(trip){
     <div class="inline-form">
       <label class="field-label">Datei/Screenshot (optional)</label>
       <input type="file" class="input" id="new-traveldoc-file" accept=".pdf,.docx,image/*" style="margin-bottom:8px;">
+      <div id="new-traveldoc-scan"></div>
       <input class="input" id="new-traveldoc-label" placeholder="Bezeichnung (z.B. Reisebüro-Buchung)" style="margin-bottom:8px;">
-      <input class="input" id="new-traveldoc-value" placeholder="Buchungsnummer" style="margin-bottom:8px;">
+      <input class="input" id="new-traveldoc-value" placeholder="Buchungsnummer (optional)" style="margin-bottom:8px;">
       <div class="form-actions">
         <button type="button" class="btn btn-add" data-action="confirm-add-travel-doc">Hinzufügen</button>
         <button type="button" class="btn" data-action="cancel-add-travel-doc">Abbrechen</button>
@@ -6078,25 +6290,26 @@ function renderTripUnterlagenTab(trip){
     <div class="inline-form">
       <label class="field-label">Datei/Screenshot (optional)</label>
       <input type="file" class="input" id="new-tripdoc-file" accept=".pdf,.docx,image/*" style="margin-bottom:8px;">
-      <input class="input" id="new-tripdoc-label" placeholder="Bezeichnung (z.B. Hotel-Buchungsnummer)" style="margin-bottom:8px;">
-      <input class="input" id="new-tripdoc-value" placeholder="Wert" style="margin-bottom:8px;">
+      <div id="new-tripdoc-scan"></div>
+      <input class="input" id="new-tripdoc-label" placeholder="Bezeichnung (z.B. Reiseversicherung)" style="margin-bottom:8px;">
+      <input class="input" id="new-tripdoc-value" placeholder="Nummer oder Notiz (optional)" style="margin-bottom:8px;">
       <div class="form-actions">
         <button type="button" class="btn btn-add" data-action="confirm-add-trip-doc">Hinzufügen</button>
         <button type="button" class="btn" data-action="cancel-add-trip-doc">Abbrechen</button>
       </div>
-    </div>` : `<button type="button" class="btn pg-add-btn" data-action="show-add-trip-doc">+ Info hinzufügen</button>`;
+    </div>` : `<button type="button" class="btn pg-add-btn" data-action="show-add-trip-doc">+ Unterlagen hinzufügen</button>`;
 
   const linkedDestNames = trip.destIds.map(id=>destinations.find(d=>d.id===id)).filter(Boolean);
   const gygQuery = linkedDestNames.length ? linkedDestNames[0].name : (trip.destName||'').trim();
   const gygLink = gygQuery ? `
-    <div style="margin:6px 0 14px;">
-      <a href="https://www.getyourguide.com/s/?q=${encodeURIComponent(gygQuery)}" target="_blank" rel="noopener" class="btn" style="text-decoration:none;display:inline-block;">${ICON.link} Ausflüge bei GetYourGuide (${escapeHtml(gygQuery)})</a>
-    </div>` : '';
+    <a href="https://www.getyourguide.com/s/?q=${encodeURIComponent(gygQuery)}" target="_blank" rel="noopener" class="gyg-btn">
+      <span class="gyg-ic">🔎</span><span class="gyg-txt"><b>Ausflüge bei GetYourGuide suchen</b><span>${escapeHtml(gygQuery)} · öffnet getyourguide.com</span></span><span class="gyg-arrow">›</span>
+    </a>` : '';
 
   return `
     <label class="pg-card pg-pad scan-card">
       <span class="gch-icon">${ICON.ticket}</span>
-      <span class="scan-card-main"><b>Ticket, Bordkarte oder Buchung einlesen</b><span>PDF oder Screenshot – Strichcodes von Bordkarten werden direkt gelesen</span></span>
+      <span class="scan-card-main"><b>Ticket, Bordkarte oder Buchung einlesen</b><span>PDF oder Screenshot – erkennt Flüge, Bordkarten, Hotels, Schiffsreisen und Ausflugstickets und sortiert sie richtig ein</span></span>
       <input type="file" id="scan-doc-input" accept=".pdf,.docx,image/*" style="display:none">
     </label>
     <h3 class="section-title">Reiseunterlagen</h3>
@@ -6106,9 +6319,9 @@ function renderTripUnterlagenTab(trip){
     ${ticketsHtml}
     ${ticketForm}
     <h3 class="section-title" style="margin-top:28px;">Ausflugstickets</h3>
-    ${gygLink}
     ${activityHtml}
     ${activityForm}
+    ${gygLink}
     <h3 class="section-title" style="margin-top:28px;">Weitere Unterlagen</h3>
     ${docsHtml}
     ${docForm}
@@ -6408,10 +6621,11 @@ async function onTripDocFileSelected(file, docId){
   }catch(e){ showToast('Datei konnte nicht gespeichert werden.'); }
 }
 async function confirmAddTravelDoc(){
-  const label = document.getElementById('new-traveldoc-label').value.trim();
-  const value = document.getElementById('new-traveldoc-value').value.trim();
-  if(!label || !value) return;
   const fileInput = document.getElementById('new-traveldoc-file');
+  const f0 = fileInput && fileInput.files[0];
+  const label = document.getElementById('new-traveldoc-label').value.trim() || (f0 ? f0.name.replace(/\.[a-z0-9]+$/i,'') : '');
+  const value = document.getElementById('new-traveldoc-value').value.trim();
+  if(!label){ showToast('Bitte eine Bezeichnung angeben oder eine Datei wählen.'); return; }
   const trip = trips.find(t=>t.id===state.tripId);
   const doc = {id:genId(), label, value, fileId:null};
   if(fileInput && fileInput.files[0]){
@@ -6440,10 +6654,11 @@ function renderTripDocFileButton(d){
   return `<a href="${f?f.dataUrl:'#'}" download="${escapeHtml(f&&f.filename?f.filename:'Datei')}" class="btn" style="padding:6px 10px;font-size:12px;text-decoration:none;display:inline-block;">${ICON.paperclip} ${escapeHtml(f&&f.filename?f.filename:'Datei öffnen')}</a>`;
 }
 async function confirmAddTripDoc(){
-  const label = document.getElementById('new-tripdoc-label').value.trim();
-  const value = document.getElementById('new-tripdoc-value').value.trim();
-  if(!label || !value) return;
   const fileInput = document.getElementById('new-tripdoc-file');
+  const f0 = fileInput && fileInput.files[0];
+  const label = document.getElementById('new-tripdoc-label').value.trim() || (f0 ? f0.name.replace(/\.[a-z0-9]+$/i,'') : '');
+  const value = document.getElementById('new-tripdoc-value').value.trim();
+  if(!label){ showToast('Bitte eine Bezeichnung angeben oder eine Datei wählen.'); return; }
   const trip = trips.find(t=>t.id===state.tripId);
   const doc = {id:genId(), label, value, fileId:null};
   if(fileInput && fileInput.files[0]){
@@ -10430,7 +10645,7 @@ async function onAppClick(e){
     }
     case 'add-trip-type': {
       const g = (id)=>{ const x = document.getElementById(id); return x ? x.value : ''; };
-      state.addTripDraft = {dest:g('new-trip-dest'), from:g('new-trip-datefrom'), to:g('new-trip-dateto')};
+      state.addTripDraft = {dest:g('new-trip-dest'), from:g('new-trip-datefrom'), to:g('new-trip-dateto'), name:g('new-trip-name')};
       state.addTripType = el.dataset.type; render(); break;
     }
     case 'confirm-add-trip-quick': await confirmAddTripQuick(); break;
@@ -10566,7 +10781,7 @@ async function onAppClick(e){
     case 'show-add-activity-ticket': state.addingActivityTicket=true; render(); break;
     case 'cancel-add-activity-ticket': state.addingActivityTicket=false; render(); break;
     case 'copy-scan-text': {
-      const txt = state.lastScanText || '';
+      const txt = el.dataset.src==='rev' && state.docReview ? (((state.docReview.codesRaw||[]).length ? '[Strichcode]\n' + state.docReview.codesRaw.join('\n') + '\n\n[Text]\n' : '') + (state.docReview.text||'')) : (state.lastScanText || '');
       try{ await navigator.clipboard.writeText(txt); showToast('Text kopiert.'); }
       catch(e){ const ta = document.querySelector('.scan-text textarea'); if(ta){ ta.removeAttribute('readonly'); ta.select(); document.execCommand('copy'); ta.setAttribute('readonly',''); showToast('Text kopiert.'); } }
       break; }
@@ -10886,6 +11101,15 @@ async function onAppClick(e){
       ta.value = lines.join('\n'); ta.focus(); break;
     }
     case 'scan-existing': { const sel = document.getElementById('scan-existing-sel'); if(sel && sel.value) await scanStoredFile(sel.value, el.dataset.ctx || 'stay'); break; }
+    case 'rev-asdoc': {
+      const r = state.docReview; const trip = trips.find(t=>t.id===state.tripId);
+      if(r && trip){
+        const list = r.ctx==='traveldoc' ? (trip.travelDocs = trip.travelDocs || []) : (trip.documents = trip.documents || []);
+        const g = guessDocInfo(r.text||'', r.fileName||'');
+        list.push({id:genId(), label:g.label, value:g.value, fileId:r.fileId||null});
+        state.docReview = null; await saveTrips(); render(); showToast('Als Unterlage gespeichert.');
+      }
+      break; }
     case 'rev-cancel': {
       const r = state.docReview; state.docReview = null;
       if(r && r.fileId && !r.fileExisting){ delete photoCache[r.fileId]; try{ await sDelete('photo:'+r.fileId); }catch(e){} }
@@ -11024,6 +11248,10 @@ document.getElementById('app').addEventListener('change', async function(e){
       to.value = isoAdd(e.target.value, wd===5 ? 2 : wd===6 ? 1 : 2);
     }
   }
+  if(e.target.id==='new-traveldoc-file' || e.target.id==='new-tripdoc-file'){
+    const file = e.target.files[0];
+    if(file){ try{ await onDocFormFileSelected(file, e.target.id==='new-traveldoc-file' ? 'traveldoc' : 'tripdoc'); }catch(err){} }
+  }
   if(e.target.id==='scan-doc-input'){
     const file = e.target.files[0];
     if(file){ try{ await startDocReview(file, 'ticket'); }catch(err){ showToast('Datei konnte nicht gelesen werden.'); } }
@@ -11033,11 +11261,12 @@ document.getElementById('app').addEventListener('change', async function(e){
     const r = state.docReview, k = e.target.dataset.revInc;
     if(k==='f') r.flights[+e.target.dataset.i].include = e.target.checked;
     else if(k==='s') r.stay.include = e.target.checked;
+    else if(k==='a') r.activity.include = e.target.checked;
     else if(k==='d') r.setDates = e.target.checked;
     render(); return;
   }
   if(e.target.dataset && e.target.dataset.rev && state.docReview){
-    const r = state.docReview, obj = e.target.dataset.rev==='f' ? r.flights[+e.target.dataset.i] : r.stay;
+    const r = state.docReview, obj = e.target.dataset.rev==='f' ? r.flights[+e.target.dataset.i] : e.target.dataset.rev==='a' ? r.activity : r.stay;
     if(obj) obj[e.target.dataset.k] = e.target.value;
     return;
   }
@@ -11157,6 +11386,7 @@ document.getElementById('app').addEventListener('change', async function(e){
       }
       // Ein-Tages-Reise ↔ mehrere Tage: Datumsfelder, Buchungs-Import und Plan-Bezeichnung neu anzeigen
       if(wasDay !== isDayTrip(trip) && e.target.dataset.tripField!=='destName') render();
+      else if(e.target.dataset.tripField==='customName') render();
       if(e.target.dataset.tripField==='destName'){
         render();
       }
@@ -11214,7 +11444,7 @@ document.getElementById('app').addEventListener('change', async function(e){
 
 document.getElementById('app').addEventListener('input', function(e){
   if(e.target.dataset && e.target.dataset.rev && state.docReview){
-    const r = state.docReview, obj = e.target.dataset.rev==='f' ? r.flights[+e.target.dataset.i] : r.stay;
+    const r = state.docReview, obj = e.target.dataset.rev==='f' ? r.flights[+e.target.dataset.i] : e.target.dataset.rev==='a' ? r.activity : r.stay;
     if(obj) obj[e.target.dataset.k] = e.target.value;
   }
   if(e.target.id==='faq-search' || e.target.id==='phrase-search' || e.target.id==='poi-search' || e.target.id==='rest-search'){
