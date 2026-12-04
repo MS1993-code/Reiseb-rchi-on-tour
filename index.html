@@ -241,13 +241,17 @@
   .field-group{margin-bottom:16px;}
   .field-label{display:block;font-size:13px;color:var(--ink-muted);margin-bottom:6px;font-weight:600;}
   .hint-text{font-size:12px;color:var(--ink-muted);margin:10px 0 16px;}
-  .gyg-btn{display:flex;align-items:center;gap:12px;margin:12px 0 4px;padding:12px 16px;border-radius:16px;text-decoration:none;
-    background:linear-gradient(135deg,#FFF1EC,#FFE3D9);border:1.5px solid #FF5533;color:#B4361C;}
-  .gyg-btn .gyg-ic{font-size:20px;flex:0 0 auto;}
-  .gyg-btn .gyg-txt{display:flex;flex-direction:column;flex:1;min-width:0;}
-  .gyg-btn .gyg-txt b{font-size:15px;color:#B4361C;}
-  .gyg-btn .gyg-txt span{font-size:12px;color:#8A4A3A;}
-  .gyg-btn .gyg-arrow{font-size:24px;line-height:1;color:#FF5533;}
+  .gyg-btn{display:flex;align-items:center;gap:14px;margin:14px 0 6px;padding:14px 16px;border-radius:20px;text-decoration:none;position:relative;overflow:hidden;
+    background:var(--surface,#fff);border:1px solid rgba(255,85,51,.35);box-shadow:0 8px 22px -14px rgba(255,85,51,.9);}
+  .gyg-btn::before{content:'';position:absolute;left:0;top:0;bottom:0;width:5px;background:linear-gradient(180deg,#FF7A45,#FF3D2E);}
+  .gyg-btn:active{transform:scale(.99);}
+  .gyg-btn .gyg-ic{width:46px;height:46px;border-radius:15px;flex:0 0 auto;display:flex;align-items:center;justify-content:center;font-size:24px;
+    background:linear-gradient(135deg,#FF7A45,#FF3D2E);box-shadow:0 6px 14px -6px rgba(255,61,46,.8);}
+  .gyg-btn .gyg-txt{display:flex;flex-direction:column;flex:1;min-width:0;gap:1px;}
+  .gyg-btn .gyg-txt small{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:#E0452B;font-weight:700;}
+  .gyg-btn .gyg-txt b{font-size:16px;color:var(--ink);}
+  .gyg-btn .gyg-txt span{font-size:12.5px;color:var(--ink-muted);}
+  .gyg-btn .gyg-arrow{width:34px;height:34px;border-radius:50%;flex:0 0 auto;display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:700;color:#fff;background:#FF5533;}
   .scan-text{margin:0 0 10px;} .scan-text summary{font-size:13px;color:var(--navy,#1f3a52);cursor:pointer;padding:4px 0;font-weight:600;}
   .empty-state{font-size:14px;color:var(--ink-muted);padding:14px 0;}
 
@@ -828,10 +832,19 @@
 
   /* v2.1 Ticket-Auswertung */
   #osm-center{flex:1;min-width:0;}
-  .scan-card{display:flex;align-items:center;gap:12px;cursor:pointer;margin-bottom:16px;border-style:dashed;}
-  .scan-card-main{display:flex;flex-direction:column;gap:2px;}
-  .scan-card-main b{font-size:15px;}
-  .scan-card-main span{font-size:12.5px;color:var(--ink-muted);}
+  .scan-card{display:flex;flex-direction:column;gap:12px;cursor:pointer;margin:4px 0 20px;padding:18px 18px 16px;border-radius:22px;color:#fff;position:relative;overflow:hidden;
+    background:linear-gradient(135deg,var(--hdr-1),var(--hdr-2));box-shadow:0 10px 26px -12px var(--hdr-1),inset 0 1px 0 rgba(255,255,255,.18);}
+  .scan-card::after{content:'';position:absolute;right:-40px;top:-50px;width:170px;height:170px;border-radius:50%;background:radial-gradient(circle,var(--hdr-glow,rgba(255,255,255,.25)),transparent 70%);pointer-events:none;}
+  .scan-card:active{transform:scale(.99);}
+  .scan-card-top{display:flex;align-items:center;gap:14px;}
+  .scan-ic{width:48px;height:48px;border-radius:16px;background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.28);display:flex;align-items:center;justify-content:center;flex:0 0 auto;}
+  .scan-ic svg{width:24px;height:24px;}
+  .scan-card-main{display:flex;flex-direction:column;gap:3px;}
+  .scan-card-main b{font-size:18px;font-family:var(--font-display);letter-spacing:.01em;}
+  .scan-card-main span{font-size:13px;opacity:.85;}
+  .scan-chips{display:flex;flex-wrap:wrap;gap:6px;}
+  .scan-chips span{font-size:11.5px;padding:4px 9px;border-radius:999px;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.22);white-space:nowrap;}
+  .scan-cta{align-self:flex-start;font-size:14px;font-weight:700;padding:9px 16px;border-radius:999px;background:#fff;color:var(--hdr-1);box-shadow:0 4px 12px rgba(0,0,0,.15);}
   .docrev{padding:14px 16px;border:2px solid var(--brass);margin-bottom:16px;}
   .docrev-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:10px;}
   .docrev-file{font-size:12.5px;color:var(--ink-muted);word-break:break-all;}
@@ -3067,10 +3080,29 @@ function parseFlightSegments(text){
     else pair = codes.slice(-2);
     const ls = text.lastIndexOf('\n', h.idx) + 1; let le = text.indexOf('\n', h.end); if(le < 0) le = text.length;
     const sameBefore = (x)=>x.idx >= Math.max(ls, prevEnd) && x.idx < h.idx, sameAfter = (x)=>x.idx >= h.end && x.idx < Math.min(le, nextIdx);
-    const d = dates.filter(sameBefore).slice(-1)[0] || dates.filter(sameAfter)[0] || dates.filter(inBlock)[0] || dates.filter(inBack).slice(-1)[0];
+    let d = dates.filter(sameBefore).slice(-1)[0] || dates.filter(sameAfter)[0] || dates.filter(inBlock)[0] || dates.filter(inBack).slice(-1)[0];
     let tt = times.filter(sameAfter).slice(0,2);
     if(tt.length < 2) tt = times.filter(inBlock).slice(0,2);
     if(!tt.length) tt = times.filter(inBack).slice(-2);
+    /* Abschnitt der Flugnummer: eigene Zeile (Tabellenzeile) oder – bei Reiseplänen wie TUI – die Zeile davor/danach mit „Abflug … (HAJ) um 12:30 – Ankunft … (PMI) um 15:10“ */
+    const lineAt = (pos)=>{ const a = text.lastIndexOf('\n', pos-1) + 1; let b = text.indexOf('\n', pos); if(b < 0) b = text.length; return {a, b}; };
+    const L0 = lineAt(h.idx);
+    const apIn = (r)=>uniqC(apAll.filter(x=>x.idx >= r.a && x.idx < r.b && !(x.idx >= h.idx && x.idx < h.end)));
+    let segR = null;
+    if(apIn(L0).length >= 2) segR = L0;
+    else {
+      const P = L0.a > 0 ? lineAt(L0.a - 1) : null, N = L0.b < text.length ? lineAt(L0.b + 1) : null;
+      if(P && apIn(P).length >= 2 && P.a >= prevEnd - 1) segR = {a:P.a, b:L0.b};
+      else if(N && apIn(N).length >= 2 && N.b <= nextIdx + 200) segR = {a:L0.a, b:N.b};
+    }
+    if(segR){
+      const ap = apIn(segR); pair = ap.slice(0,2);
+      const ttS = times.filter(x=>x.idx >= segR.a && x.idx < segR.b);
+      if(ttS.length) tt = ttS.slice(0,2);
+      const dS = dates.filter(x=>x.idx >= segR.a && x.idx < segR.b);
+      const dPrev = dates.filter(x=>x.idx < segR.a && x.idx >= Math.max(0, segR.a - 120)).slice(-1)[0];
+      if(dS.length) d = dS[0]; else if(dPrev) d = dPrev;
+    }
     flights.push({airline:AIRLINE_CODES[h.carrier], flightNumber:h.carrier+h.num, date:d ? d.iso : '', from:pair[0]||'', to:pair[1]||'',
       departTime:tt[0] ? tt[0].t : '', arriveTime:tt[1] ? tt[1].t : '', passengerName:'', seat:'', bookingCode:'', conf:'mittel', src:'Text'});
   });
@@ -3082,7 +3114,7 @@ function parseFlightSegments(text){
     if(r && AIRPORTS[r[1]] && AIRPORTS[r[2]]) uniq.push({airline:'', flightNumber:'', date:(dates[0]||{}).iso||'', from:r[1], to:r[2], departTime:(times[0]||{}).t||'', arriveTime:(times[1]||{}).t||'', passengerName:'', seat:'', bookingCode:'', conf:'mittel', src:'Text'});
   }
   const code = text.match(/(?:Buchungscode|Buchungsnummer|Booking\s*(?:reference|code)|Filekey|PNR|Bestätigungsnummer|Confirmation(?:\s*number)?)[:\s]+([A-Z0-9]{5,8})\b/i);
-  const pax = text.match(/(?:Passenger|Passagier|Fluggast|Reisende[rn]?)[:\s]+([A-ZÄÖÜ][A-Za-zÄÖÜäöüß\-]+(?:[\s\/][A-ZÄÖÜ][A-Za-zÄÖÜäöüß\-]+){0,3})/);
+  const pax = text.match(/(?:Passenger|Passagier|Fluggast|Reisende[rn]?)\s*:\s*([A-ZÄÖÜ][A-Za-zÄÖÜäöüß\-]+(?:[\s\/][A-ZÄÖÜ][A-Za-zÄÖÜäöüß\-]+){0,3})/);
   const seat = text.match(/(?:Seat|Sitz(?:platz)?)[:\s]+(\d{1,3}\s?[A-K])\b/i);
   uniq.forEach(f=>{ if(code && !f.bookingCode) f.bookingCode = code[1].toUpperCase(); if(pax && !f.passengerName) f.passengerName = pax[1].replace('/',' ').trim(); });
   if(uniq.length===1 && seat) uniq[0].seat = seat[1].replace(/\s/g,'');
@@ -3095,9 +3127,19 @@ function parseStayFromText(text){
   const dateAfter = (re)=>{ const x = re.exec(text); if(!x) return ''; const ds = findDates(text.slice(x.index, x.index + 80)); return ds[0] ? ds[0].iso : ''; };
   let name = g(/(?:Hotel|Unterkunft|Unterkunftsname|Ihre Unterkunft|Property|Accommodation|Objekt)\s*[:\-]\s*([^\n]{3,70})/i)
     || g(/\b((?:Hotel|Aparthotel|Resort|Pension|Villa|Apartments?)\s+[A-ZÄÖÜ][^\n,;]{2,50})/);
-  name = name.split(/\s{2,}|\s[|·]\s|\s(?:Adresse|Anreise|Check-?in|Telefon|Tel\.)\b/)[0].trim().slice(0,60);
-  const from = dateAfter(/(?:Anreise|Check-?in)\b(?!\s*(?:online|am Flughafen|schalter))/gi);
-  const to = dateAfter(/(?:Abreise|Check-?out)\b/gi);
+  name = name.split(/\s{2,}|\s[|·]\s|\s(?:Adresse|Anreise|Check-?in|Telefon|Tel\.)\b/)[0].replace(/\s*\([A-Z]{2,4}\d{3,}\)\s*$/,'').trim();
+  let place = '';
+  if(/,\s/.test(name)){ const parts = name.split(/,\s/); name = parts[0]; place = parts.slice(1).join(', ').replace(/\s*\([A-Z]{2,4}\d*\)?\s*$/,'').trim(); }
+  name = name.slice(0,60);
+  let from = dateAfter(/(?:Anreise|Check-?in)\b(?!\s*(?:online|am Flughafen|schalter))/gi);
+  let to = dateAfter(/(?:Abreise|Check-?out)\b/gi);
+  // Reisepläne (TUI, DERTOUR …): „24.06.2014 - Ihre Unterkunft: … \n 01.07.2014 …“
+  const nIdx = name ? text.indexOf(name) : -1;
+  let near = '';
+  if(nIdx >= 0){
+    const ls = text.lastIndexOf('\n', nIdx) + 1; near = text.slice(ls, Math.min(text.length, nIdx + 260));
+    if(!(from && to)){ const ds = findDates(near).map(x=>x.iso).filter(Boolean); if(ds.length >= 2){ const so = [...new Set(ds)].sort(); if(so.length >= 2){ from = from || so[0]; to = to || so[1]; } } }
+  }
   if(!name && !(from && to)) return null;
   if(!/(Anreise|Abreise|Check-?in|Check-?out|Übernachtung|Nächte|Zimmer|Unterkunft|Hotel|Booking\.com)/i.test(text)) return null;
   const t = text.toLowerCase();
@@ -3106,16 +3148,16 @@ function parseStayFromText(text){
   else if(/vollpension|full board/.test(t)) board = 'vp';
   else if(/halbpension|half board/.test(t)) board = 'hp';
   else if(/ohne verpflegung|nur übernachtung|room only|frühstück (?:ist )?nicht (?:im preis )?(?:inbegriffen|enthalten)/.test(t)) board = 'ohne';
-  else if(/frühstück (?:ist )?(?:im preis )?(?:inklusive|inbegriffen|enthalten)|inkl\.? frühstück|mit frühstück|breakfast included|übernachtung mit frühstück|\bbed (?:&|and) breakfast/.test(t)) board = 'fr';
+  else if(/frühstück (?:ist )?(?:im preis )?(?:inklusive|inbegriffen|enthalten)|inkl\.? frühstück|mit frühstück|breakfast included|übernachtung mit frühstück|\bbed (?:&|and) breakfast|verpflegung\s*:\s*frühstück/.test(t)) board = 'fr';
   const checkIn = g(/(?:Check-?in|Anreise)[^\n]{0,60}?(?:ab|from|von)\s*(\d{1,2}[:.]\d{2})/i).replace('.',':');
   const checkOut = g(/(?:Check-?out|Abreise)[^\n]{0,60}?(?:bis|until|vor)\s*(\d{1,2}[:.]\d{2})/i).replace('.',':');
   const priceRaw = g(/(?:Gesamtpreis|Gesamtbetrag|Reisepreis|Endpreis|Total price|Preis gesamt|Summe|Total)[^\d\n]{0,25}((?:€|EUR)?\s*[\d.,]{2,12}\s*(?:€|EUR)?)/i);
   return {name: name.replace(/\s{2,}/g,' ').replace(/[,;]\s*$/,''), from, to, board,
     checkIn: /^\d/.test(checkIn) ? checkIn.padStart(5,'0') : '', checkOut: /^\d/.test(checkOut) ? checkOut.padStart(5,'0') : '',
-    room: g(/(?:Zimmertyp|Zimmerart|Zimmer|Room type|Unit)\s*[:\-]\s*([^\n]{3,60})/i),
+    room: g(/(?:Zimmertyp|Zimmerart|Zimmer|Room type|Unit)[^:\n]{0,15}:\s*([^\n]{3,60})/i),
     bookingCode: findBookingCode(text),
-    address: g(/(?:Adresse|Anschrift|Address)\s*[:\-]\s*([^\n]{5,90})/i),
-    phone: g(/(?:Telefon|Tel\.|Phone)\s*[:\-]?\s*(\+?[\d][\d\s\/()\-]{6,20})/i),
+    address: g(/(?:Adresse|Anschrift|Address)\s*[:\-]\s*([^\n]{5,90})/i) || ((near.match(/\n\s*(?:\d{1,2}\.\d{1,2}\.\d{2,4}\s+)?([A-Z]{0,2}-?\d{4,5}\s[^,\n]{2,50})/) || [])[1] || '').trim() || place,
+    phone: ((near.match(/(?:Telefon|Tel\.|Phone)\s*[:\-]?\s*(\+?[\d][\d\s\/()\-]{6,20})/i) || [])[1] || g(/(?:Telefon|Tel\.|Phone)\s*[:\-]?\s*(\+?[\d][\d\s\/()\-]{6,20})/i)).trim(),
     price: parseMoney(priceRaw), currency: /CHF/.test(priceRaw) ? 'CHF' : 'EUR', conf:'mittel'};
 }
 
@@ -3143,6 +3185,12 @@ function enrichFlightsFromText(flights, text){
   let name = flightFieldValue(lines, NAME_L, /((?:MR|MRS|MS|MISS|HERR|FRAU|DR)\.?\s+)?([A-ZÄÖÜ][A-Za-zÄÖÜäöüß'\-]+(?:[ \/][A-ZÄÖÜ][A-Za-zÄÖÜäöüß'\-]+){1,3})/);
   if(!name){ const t = text.match(/^\s*(?:MR|MRS|MS|MISS|HERR|FRAU)\.?\s+([A-ZÄÖÜ][A-Za-zÄÖÜäöüß'\-]+(?:\s+[A-ZÄÖÜ][A-Za-zÄÖÜäöüß'\-]+){1,3})\s*$/m); if(t) name = t[1]; }
   if(!name){ const t = text.match(/\b([A-Z]{2,}(?:[ \-][A-Z]{2,})?)\/([A-Z]{2,}(?:[ \-][A-Z]{2,})?)(?:\s+(?:MR|MRS|MS|MISS|DR))?\b/); if(t) name = t[2] + ' ' + t[1]; }
+  // „Herr Herschbach, Michael“ (Nachname, Vorname) und Reisende-Listen „1 Herr Tom Palme 2 Frau Susi Sonne“
+  const lastFirst = text.match(/^\s*(?:Herr|Frau|Mr\.?|Mrs\.?|Ms\.?)\s+([A-ZÄÖÜ][A-Za-zÄÖÜäöüß'\-]+),\s*([A-ZÄÖÜ][A-Za-zÄÖÜäöüß'\-]+(?:\s[A-ZÄÖÜ][A-Za-zÄÖÜäöüß'\-]+)?)\s*$/m);
+  const listM = text.match(/(?:Reisedaten\s+für|Reisende|Reiseteilnehmer|Teilnehmer|Travell?ers?)\s*:?\s*\n?((?:\s*\d\s+(?:Herr|Frau|Kind|Mr|Mrs|Ms)\.?\s+[A-ZÄÖÜ][^\n\d]{2,40}){1,6})/);
+  if(lastFirst) name = lastFirst[2] + ' ' + lastFirst[1];
+  else if(listM){ const ns = [...listM[1].matchAll(/(?:Herr|Frau|Kind|Mr|Mrs|Ms)\.?\s+([A-ZÄÖÜ][A-Za-zÄÖÜäöüß'\-]+(?:\s[A-ZÄÖÜ][A-Za-zÄÖÜäöüß'\-]+){0,2})/g)].map(x=>x[1].trim()); if(ns.length) name = ns.join(', '); }
+  if(name && /^(name|information|alter|age|anrede|titel|herr|frau|passenger)$/i.test(name.split(/[\s,]/)[0])) name = lastFirst || listM ? name : '';
   if(name){ name = name.replace(/^(MR|MRS|MS|MISS|HERR|FRAU|DR)\.?\s+/i,'').replace(/\s+(MR|MRS|MS|MISS|MSTR|DR)\.?$/i,'').trim();
     if(name.includes('/')){ const [l, f] = name.split('/'); name = (f||'').trim() + ' ' + l.trim(); }
     name = name.trim(); if(name === name.toUpperCase()) name = name.toLowerCase().replace(/(^|[\s-])\S/g, c=>c.toUpperCase()); }
@@ -3151,13 +3199,21 @@ function enrichFlightsFromText(flights, text){
   const one = flights.length === 1;
   flights.forEach(f=>{
     if(!f.bookingCode && pnr && !/^(?:\d+)$/.test(pnr)) f.bookingCode = pnr;
+    if(!f.bookingCode){ const bc = findBookingCode(text); if(bc) f.bookingCode = bc; }
     if(one && !f.seat && seat) f.seat = seat;
-    if(one && !f.passengerName && name && name.length < 50) f.passengerName = name;
+    if(!f.passengerName && name && name.length < 80 && (one || lastFirst || listM)) f.passengerName = name;
     if(one && par.length >= 2){ if(!f.from) f.from = par[0]; if(!f.to || f.to === f.from) f.to = par.find(c=>c !== f.from) || f.to; }
     if(!f.airline && f.flightNumber){ const c = f.flightNumber.slice(0,2); if(AIRLINE_CODES[c]) f.airline = AIRLINE_CODES[c]; }
   });
 }
 
+/* Reiseveranstalter / Buchungsportal einer Bestätigung */
+function bookingProvider(text){
+  const m = String(text||'').match(/(AIDA Cruises|AIDA|TUI Cruises|Mein Schiff|MSC Cruises|MSC|Costa|Hapag-Lloyd Cruises|Phoenix Reisen|Hurtigruten|Havila|Norwegian Cruise Line|Royal Caribbean|TUI|DERTOUR|ITS|Jahn Reisen|FTI|alltours|Schauinsland|Bentour|Olimar|L'TUR|Neckermann|Lufthansa Holidays|Eurowings Holidays|Check24|weg\.de|ab-in-den-urlaub|Expedia|Booking\.com|Airbnb|HRS|Hotels\.com|Trivago|Wikinger|Studiosus|Gebeco|Chamäleon|Berge & Meer|Sunny Cars)/);
+  if(!m) return '';
+  const v = m[1];
+  return v === 'AIDA Cruises' ? 'AIDA' : v === 'Mein Schiff' ? 'TUI Cruises' : v === 'MSC Cruises' ? 'MSC' : v;
+}
 /* ---- Sonstige Unterlagen: Art und Nummer erraten (Versicherung, Mietwagen, Visum, Bahn, Fähre …) ---- */
 const DOC_KINDS = [[/reiseversicherung|reiserücktritt|auslandskranken|travel\s+insurance|versicherungsschein|versicherungsbestätigung|policennummer|hanse\s?merkur|ergo\s+reise|allianz\s+travel|europ(?:ä|ae)ische\s+reise/i,'Reiseversicherung'],
   [/mietwagen|car\s+rental|rental\s+agreement|mietvertrag|sixt|europcar|hertz|\bavis\b|enterprise\s+rent|goldcar|cicar|sunny\s?cars|billiger-?mietwagen|check24\s+mietwagen|autoreisen|centauro|record\s+go|fireflly|firefly/i,'Mietwagen'],
@@ -3274,7 +3330,7 @@ async function startDocReview(file, ctx, existingFileId, preRes){
   let fileId = existingFileId || null;
   if(!fileId){ try{ fileId = await storeAttachedFile(file); }catch(e){} }
   r.fileExisting = !!existingFileId;
-  r.setDates = !!(r.dateFrom && (!trip.dateFrom || !trip.dateTo));
+  r.setDates = !!(r.dateFrom && !trip.dateFrom && !trip.dateTo);   // vorhandene Reisedaten nie automatisch überschreiben
   state.docReview = Object.assign(r, {ctx, fileId, fileName:file.name});
   state.addingTicket = false;
   render();
@@ -3405,7 +3461,18 @@ async function acceptDocReview(){
   }
   if(r.buchungsdatum && !trip.buchungsdatum) trip.buchungsdatum = r.buchungsdatum;
   (r.destIds||[]).forEach(id=>{ if(trip.destIds.length<3 && !trip.destIds.includes(id)) trip.destIds.push(id); });
-  if(!nF && !nA && r.fileId && nS && !r.fileExisting){ const list = r.ctx==='traveldoc' ? (trip.travelDocs = trip.travelDocs || []) : (trip.documents = trip.documents || []); list.push({id:genId(), label:'Buchung ' + (r.stay.name||'Unterkunft'), value:r.stay.bookingCode || r.fileName || '', fileId:r.fileId}); }
+  /* Buchungsbestätigung (Hotel, Schiff, Pauschalreise, Reiseplan) gehört zu den Reiseunterlagen – Bordkarten nicht */
+  const isBooking = !nA && !r.usedBarcode && (nS || (nF && /(vorgangsnummer|reiseplan|reiseverlauf|reisebestätigung|buchungsbestätigung|passenger-coupon|reiseanmeldung|rechnung|booking\s+confirmation|itinerary|auftragsbestätigung)/i.test(r.text||'')));
+  if(r.fileId && !r.fileExisting && isBooking){
+    const list = r.ctx==='tripdoc' ? (trip.documents = trip.documents || []) : (trip.travelDocs = trip.travelDocs || []);
+    if(!list.some(d=>d.fileId===r.fileId)){
+      const prov = bookingProvider(r.text||'');
+      const sName = r.stay && r.stay.name || '';
+      const parts = [prov, sName].filter(Boolean).filter((x, i, a)=>!(i===0 && a[1] && a[1].toLowerCase().includes(x.toLowerCase())));
+      const code = (r.stay && r.stay.bookingCode) || ((r.flights.find(f=>f.include && f.bookingCode)||{}).bookingCode) || findBookingCode(r.text||'');
+      list.push({id:genId(), label:'Buchung ' + (parts.join(' · ') || 'Reise'), value:code || r.fileName || '', fileId:r.fileId});
+    }
+  }
   state.docReview = null;
   await saveTrips(); await ensureLinkedGuidesLoaded(trip);
   render();
@@ -5303,7 +5370,7 @@ function matchDestsInText(text, ports){
 }
 /* Buchungsnummer: muss eine Ziffer enthalten und in Großbuchstaben stehen (sonst wird z. B. „verwenden.“ erkannt) */
 function findBookingCode(text){
-  const re = /(?:Buchungs(?:nummer|code|-?Nr\.?)|Vorgangs(?:nummer|-?Nr\.?)|Reservierungsnummer|Bestätigungsnummer|Reisenummer|Auftragsnummer|(?:Options|Buchungs|Reise)bestätigung|Booking (?:number|reference)|Confirmation number)\s*[:.\-]?\s*([A-Z0-9][A-Z0-9\-\/]{3,18})/gi;
+  const re = /(?:Buchungs(?:nummer|code|-?Nr\.?)|Vorgangs(?:nummer|-?Nr\.?)|Reservierungsnummer|Bestätigungsnummer|Reisenummer|Auftragsnummer|(?:Options|Buchungs|Reise)bestätigung|Booking (?:number|reference)|Confirmation number|Document Number)\s*[:.\-\/]?\s*([A-Z0-9][A-Z0-9\-\/]{3,18})/gi;
   let m;
   while((m = re.exec(String(text||'')))){ const c = m[1].replace(/[.\-\/]+$/,''); if(/\d/.test(c) && c===c.toUpperCase() && c.length>=4) return c; }
   return '';
@@ -6408,13 +6475,19 @@ function renderTripUnterlagenTab(trip){
   const gygQuery = linkedDestNames.length ? linkedDestNames[0].name : (trip.destName||'').trim();
   const gygLink = gygQuery ? `
     <a href="https://www.getyourguide.com/s/?q=${encodeURIComponent(gygQuery)}" target="_blank" rel="noopener" class="gyg-btn">
-      <span class="gyg-ic">🔎</span><span class="gyg-txt"><b>Ausflüge bei GetYourGuide suchen</b><span>${escapeHtml(gygQuery)} · öffnet getyourguide.com</span></span><span class="gyg-arrow">›</span>
+      <span class="gyg-ic">🧭</span>
+      <span class="gyg-txt"><small>Ideen für Ausflüge</small><b>GetYourGuide durchsuchen</b><span>📍 ${escapeHtml(gygQuery)}</span></span>
+      <span class="gyg-arrow">↗</span>
     </a>` : '';
 
   return `
-    <label class="pg-card pg-pad scan-card">
-      <span class="gch-icon">${ICON.ticket}</span>
-      <span class="scan-card-main"><b>Ticket, Bordkarte oder Buchung einlesen</b><span>PDF oder Screenshot – erkennt Flüge, Bordkarten, Hotels, Schiffsreisen und Ausflugstickets und sortiert sie richtig ein</span></span>
+    <label class="scan-card">
+      <span class="scan-card-top">
+        <span class="scan-ic">${ICON.ticket}</span>
+        <span class="scan-card-main"><b>Unterlagen einlesen</b><span>PDF oder Screenshot – wird automatisch erkannt und einsortiert</span></span>
+      </span>
+      <span class="scan-chips"><span>✈️ Flug &amp; Bordkarte</span><span>🏨 Hotel</span><span>🛳️ Schiff</span><span>🧳 Pauschalreise</span><span>🎟️ Ausflug</span></span>
+      <span class="scan-cta">Datei auswählen</span>
       <input type="file" id="scan-doc-input" accept=".pdf,.docx,image/*" style="display:none">
     </label>
     <h3 class="section-title">Reiseunterlagen</h3>
