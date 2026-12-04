@@ -1630,6 +1630,9 @@ async function ensurePhotosLoaded(photoIds){
   for(const id of photoIds){
     if(!photoCache[id]){
       const p = await sGet('photo:'+id, null);
+      if(p && p.pdf){   // ältere Einträge: Original-PDF in eigenen Speicher auslagern
+        try{ await sSet('pdf:'+id, p.pdf); delete p.pdf; p.hasPdf = true; await sSet('photo:'+id, p); }catch(e){}
+      }
       if(p) photoCache[id] = p;
     }
   }
@@ -1708,10 +1711,21 @@ async function init(){
   }
   showSplashThenRender();
 }
-function showSplashThenRender(){
+async function showSplashThenRender(){
   const splash = document.getElementById('splash-screen');
-  render();                     // Startseite baut sich schon hinter dem Video auf
+  try{ history.replaceState({navia:'base'}, ''); }catch(e){}
+  navStack = [{view:'home'}]; navAbove = 0;
+  const saved = navSavedState();
+  if(saved && saved.view && saved.view !== 'home'){
+    try{ await navRestore(saved); }catch(e){ render(); }
+    navStack = [{view:'home'}, navSnap()];
+    navPushEntries();
+  } else {
+    render();                   // Startseite baut sich schon hinter dem Video auf
+    navStack = [navSnap()]; navPushEntries();
+  }
   if(!splash) return;
+  if(navQuickResume()){ splash.remove(); return; }   // kurz in einer anderen App gewesen: ohne Intro weiter
   const video = splash.querySelector('video');
   let done = false;
   const finish = ()=>{
@@ -1818,6 +1832,8 @@ async function exportTripsBackup(){
       if(!photoCache[pid]){ const p = await sGet('photo:'+pid, null); if(p) photoCache[pid] = p; }
       if(photoCache[pid]) backup.photos[pid] = photoCache[pid];
     }));
+    backup.pdfs = {};
+    for(const pid of Object.keys(backup.photos)){ if(backup.photos[pid].hasPdf){ const d = await sGet('pdf:'+pid, null); if(d) backup.pdfs[pid] = d; } }
     downloadJson(backup, `navia-meine-reisen-${todayStr()}.json`);
     showToast('Reisen-Backup heruntergeladen.');
   }catch(e){
@@ -1872,6 +1888,7 @@ async function importTripsBackup(file){
       photoCache[id] = p;
       await sSet('photo:'+id, p);
     }
+    for(const [id, d] of Object.entries(backup.pdfs || {})) await sSet('pdf:'+id, d);
     state.view = 'home';
     showToast(`Eingelesen: ${trips.length} Reisen. Reiseführer & Rezepte bleiben unverändert.`);
     render();
@@ -4260,26 +4277,114 @@ function renderBottomNav(){
         </button>`).join('')}
     </div>`;
 }
-let appHistoryDepth = 0;
-window.addEventListener('popstate', ()=>{
-  if(appHistoryDepth>0){
-    appHistoryDepth = 0;
-    if(state.view==='recipe'){ goToKochbuch(); }
-    else { goHome(); }
+/* ===== Navigation: eigener Verlauf für die Zurück-Taste =====
+   Jede Seite (Ansicht, Reise, Reiseführer, Tab, Kapitel, Rezept) bekommt einen Eintrag.
+   Zurück schließt zuerst offene Fenster/Formulare, dann geht es Seite für Seite zurück,
+   auf der Startseite erst nach zweimal Zurück aus der App. */
+const NAV_KEYS = ['view','destId','tab','guideChapter','tripId','tripTab','weltTab','recipeId'];
+const NAV_PAGE_KEYS = ['view','destId','guideChapter','tripId','recipeId'];   // Tabs wechseln ersetzt den Eintrag, statt einen neuen anzulegen
+let navStack = [], navAbove = 0, navRestoring = false, navIgnore = 0, navExitTimer = null;
+function navSnap(){ const o = {}; NAV_KEYS.forEach(k=>{ o[k] = state[k] ?? null; }); return o; }
+function navKeyOf(o){ return NAV_PAGE_KEYS.map(k=>(o && o[k]) ?? '').join('|'); }
+function navPushEntries(){ while(navAbove < navStack.length){ try{ history.pushState({navia:true}, ''); }catch(e){ break; } navAbove++; } }
+function navTrim(){   // mehr Verlaufseinträge als Seiten (nach „Zurück“ in der App): überzählige entfernen
+  if(navAbove > navStack.length){ const n = navAbove - navStack.length; navAbove = navStack.length; navIgnore++; try{ history.go(-n); }catch(e){ navIgnore--; } }
+}
+function navTrack(){
+  if(navRestoring) return;
+  const snap = navSnap(), key = navKeyOf(snap);
+  const top = navStack[navStack.length-1];
+  if(top && navKeyOf(top) === key){ Object.assign(top, snap); return; }
+  if(top) top.scrollY = window.scrollY;
+  const prev = navStack[navStack.length-2];
+  if(prev && navKeyOf(prev) === key){ navStack.pop(); Object.assign(navStack[navStack.length-1], snap); navTrim(); return; }
+  if(snap.view === 'home'){ navStack = [snap]; navTrim(); if(navAbove < 1) navPushEntries(); return; }
+  navStack.push(snap);
+  if(navStack.length > 60) navStack.splice(1, 1);
+  navPushEntries();
+}
+/* offene Fenster, Formulare, Dialoge schließen – true, wenn etwas zu war */
+function navCloseOverlay(){
+  let closed = false;
+  const off = (k, v)=>{ if(state[k]){ state[k] = v === undefined ? null : v; closed = true; } };
+  if(state.lightboxPhotoId){ state.lightboxPhotoId = null; state.lightboxContext = null; state.lightboxFullscreen = false; return true; }
+  if(state.docReview){
+    const r = state.docReview; state.docReview = null;
+    if(r && r.fileId && !r.fileExisting){ delete photoCache[r.fileId]; sDelete('photo:'+r.fileId).catch(()=>{}); sDelete('pdf:'+r.fileId).catch(()=>{}); }
+    return true;
   }
-  // Bereits auf einer Hauptseite: normales Verhalten zulassen (App schließt/geht zurück, wie erwartet).
+  ['showAddTrip','showDestSidebar','showAddDest','showDayImport','stayEdit','restEdit','listEdit','restAdding','pendingPoi','wishPhotoView','recipeImportDraft'].forEach(k=>off(k, k.startsWith('show') ? false : null));
+  Object.keys(state).forEach(k=>{ if(/^(adding|editing|confirming)/.test(k) && state[k]) { state[k] = (typeof state[k] === 'boolean') ? false : null; closed = true; } });
+  if(state.showAddTrip === false && closed){ state.addTripType = null; }
+  return closed;
+}
+async function navRestore(snap){
+  navRestoring = true;
+  try{
+    if(leafletMap){ try{ leafletMap.remove(); }catch(e){} leafletMap = null; }
+    if(snap.view === 'trip' && trips.some(t=>t.id===snap.tripId)){
+      await openTripDetail(snap.tripId, snap.tripTab || 'reisedaten');
+    } else if(snap.view === 'destination' && destinations.some(d=>d.id===snap.destId)){
+      await openDestination(snap.destId);
+      if(snap.tab && snap.tab !== 'guide') await switchTab(snap.tab);
+      if(snap.guideChapter){ state.guideChapter = snap.guideChapter; await render(); }
+    } else if(snap.view === 'recipe' && recipes.some(r=>r.id===snap.recipeId)){
+      await openRecipeDetail(snap.recipeId);
+    } else if(snap.view === 'welt'){ goToWelt(snap.weltTab || undefined); }
+    else if(snap.view === 'zielauswahl'){ goToZielauswahl(); }
+    else if(snap.view === 'kochbuch'){ goToKochbuch(); }
+    else if(snap.view === 'backup'){ goToBackup(); }
+    else { goHome(); }
+  } finally { navRestoring = false; }
+  if(snap.scrollY) setTimeout(()=>window.scrollTo(0, snap.scrollY), 60);
+}
+window.addEventListener('popstate', async ()=>{
+  if(navIgnore > 0){ navIgnore--; return; }
+  navAbove = Math.max(0, navAbove - 1);
+  if(navCloseOverlay()){
+    try{ history.pushState({navia:true}, ''); navAbove++; }catch(e){}
+    await render(); return;
+  }
+  if(navStack.length > 1){
+    navStack.pop();
+    const target = navStack[navStack.length-1];
+    await navRestore(target);
+    Object.assign(target, navSnap());
+    return;
+  }
+  // Wurzel erreicht
+  if(state.view !== 'home'){
+    await navRestore({view:'home'}); navStack = [navSnap()];
+    navPushEntries();
+    return;
+  }
+  // Startseite: Hinweis zeigen; nochmal Zurück innerhalb von 2,5 s schließt die App
+  showToast('Zum Beenden nochmal Zurück drücken');
+  clearTimeout(navExitTimer);
+  navExitTimer = setTimeout(()=>{ if(state.view === 'home' && navAbove === 0) navPushEntries(); }, 2500);
 });
+/* Zustand merken, damit die App nach dem Wechsel in andere Apps an derselben Stelle weitermacht */
+function navPersist(){
+  try{ localStorage.setItem('rb-nav', JSON.stringify(Object.assign(navSnap(), {scrollY: window.scrollY, t: Date.now()}))); }catch(e){}
+}
+document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState === 'hidden'){ navPersist(); try{ localStorage.setItem('rb-hidden', String(Date.now())); }catch(e){} } });
+window.addEventListener('pagehide', navPersist);
+function navSavedState(){
+  try{
+    const o = JSON.parse(localStorage.getItem('rb-nav') || 'null');
+    if(o && o.t && Date.now() - o.t < 12*3600*1000) return o;
+  }catch(e){}
+  return null;
+}
+function navQuickResume(){
+  try{ const h = +localStorage.getItem('rb-hidden') || 0; return h && Date.now() - h < 45*60*1000; }catch(e){ return false; }
+}
 async function render(){
   const app = document.getElementById('app');
   if(worldMapInst){ try{ worldMapInst.remove(); }catch(e){} worldMapInst = null; }
   if(afMapInst){ try{ afMapInst.remove(); }catch(e){} afMapInst = null; }
-  const isDeepView = !!(state.destId || state.tripId || state.view==='recipe');
-  if(isDeepView && appHistoryDepth===0){
-    history.pushState({appDeep:true}, '', '');
-    appHistoryDepth = 1;
-  } else if(!isDeepView && appHistoryDepth>0){
-    appHistoryDepth = 0;
-  }
+  navTrack();
+  clearTimeout(window.__navPersistT); window.__navPersistT = setTimeout(navPersist, 400);
   if(state.view==='home'){
     app.innerHTML = await renderHomeDashboard() + renderBottomNav();
     loadHomeWeatherWidget();
@@ -6381,7 +6486,7 @@ async function storeAttachedFile(file){
   const fileId = genId();
   const fileObj = {dataUrl, filename:file.name, caption:''};
   if(pages) fileObj.pages = pages;
-  if(pdfData) fileObj.pdf = pdfData;
+  if(pdfData){ fileObj.hasPdf = true; try{ await sSet('pdf:'+fileId, pdfData); }catch(e){ fileObj.hasPdf = false; } }
   await sSet('photo:'+fileId, fileObj);
   photoCache[fileId] = fileObj;
   return fileId;
@@ -7406,7 +7511,7 @@ function renderLightbox(){
       <div class="lightbox-content" data-action="noop">
         ${pager}
         <img src="${src}" class="lightbox-img" data-action="open-lightbox-fullscreen">
-        ${p.pdf ? `<button type="button" class="btn" data-action="lightbox-open-pdf" style="width:100%;justify-content:center;margin-top:8px;">${ICON.file} Original-PDF öffnen</button>` : ''}
+        ${p.pdf || p.hasPdf ? `<button type="button" class="btn" data-action="lightbox-open-pdf" style="width:100%;justify-content:center;margin-top:8px;">${ICON.file} Original-PDF öffnen</button>` : ''}
         <input class="input" id="lightbox-caption" data-photo-caption="${state.lightboxPhotoId}" placeholder="Bildunterschrift hinzufügen…" style="margin-top:10px;">
         ${renderPhotoDayPicker()}
         <div class="form-actions" style="margin-top:10px;">
@@ -10799,8 +10904,9 @@ async function onAppClick(e){
     }
     case 'lightbox-open-pdf': {
       const p = photoCache[state.lightboxPhotoId];
-      if(p && p.pdf){
-        try{ const blob = await (await fetch(p.pdf)).blob(); const url = URL.createObjectURL(blob); window.open(url, '_blank'); setTimeout(()=>URL.revokeObjectURL(url), 60000); }
+      const pdfUrl = p && (p.pdf || (p.hasPdf ? await sGet('pdf:'+state.lightboxPhotoId, null) : null));
+      if(pdfUrl){
+        try{ const blob = await (await fetch(pdfUrl)).blob(); const url = URL.createObjectURL(blob); window.open(url, '_blank'); setTimeout(()=>URL.revokeObjectURL(url), 60000); }
         catch(e){ showToast('PDF konnte nicht geöffnet werden.'); }
       }
       break;
