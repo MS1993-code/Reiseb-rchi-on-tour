@@ -241,6 +241,7 @@
   .field-group{margin-bottom:16px;}
   .field-label{display:block;font-size:13px;color:var(--ink-muted);margin-bottom:6px;font-weight:600;}
   .hint-text{font-size:12px;color:var(--ink-muted);margin:10px 0 16px;}
+  .scan-text{margin:0 0 10px;} .scan-text summary{font-size:13px;color:var(--navy,#1f3a52);cursor:pointer;padding:4px 0;font-weight:600;}
   .empty-state{font-size:14px;color:var(--ink-muted);padding:14px 0;}
 
   .input,.textarea,select.input{width:100%;padding:11px 13px;border:1px solid var(--border);border-radius:12px;font-family:inherit;font-size:14px;background:var(--surface-alt);color:var(--ink);}
@@ -5075,16 +5076,233 @@ function parseFlightTicketText(text){
   if(timeMatches[1]) result.arriveTime = timeMatches[1];
   return result;
 }
-function parseActivityTicketText(text){
-  const result = {date:'', time:'', bookingCode:''};
-  result.date = parseFlexibleDate(text);
-  const timeMatches = [...text.matchAll(/\b([01]?\d|2[0-3]):([0-5]\d)\b/g)].map(mm=>mm[0]);
-  if(timeMatches[0]) result.time = timeMatches[0];
-  const gygMatch = text.match(/\bGYG[A-Z0-9]{6,10}\b/);
-  const genericCodeMatch = text.match(/(?:Voucher|Ticket-?(?:Nr\.?|Nummer|ID)|Referenz|Booking\s*ID)[:\s]+([A-Z0-9]{4,12})/i);
-  result.bookingCode = gygMatch ? gygMatch[0] : (genericCodeMatch ? genericCodeMatch[1] : '');
-  return result;
+/* ---- Ausflugs- und Eintrittstickets auswerten (GetYourGuide, Viator, Tiqets, Musement, Eventim, Reservix, pretix, Museen, regionale Ticketshops) ---- */
+const TICKET_PROVIDERS = [['GetYourGuide',/getyourguide|\bGYG[A-Z0-9]{6,}/i],['Viator',/viator/i],['Tiqets',/tiqets/i],['Musement',/musement|\bMUS\d{5,}/i],['Klook',/klook/i],['Civitatis',/civitatis/i],
+  ['Headout',/headout/i],['Eventim',/eventim/i],['Reservix',/reservix/i],['ADticket',/adticket/i],['Ticketmaster',/ticketmaster/i],['Eventbrite',/eventbrite/i],['pretix',/pretix/i],
+  ['Eventfrog',/eventfrog/i],['Ticket Regional',/ticket-?regional/i],['Hochschwarzwald Tourismus',/hochschwarzwald/i],['Booking.com',/booking\.com/i],['Airbnb Erlebnisse',/airbnb/i]];
+const TK_BAD_DATE = /(bestell|kauf|gekauft|rechnung|erstellt|gedruckt|ausgestellt|ausstellung|buchungsdatum|gebucht\s+am|zahlung|bezahlt|purchase|order(?:ed)?\s*(?:date|on)|booked\s*on|booking\s*date|date\s*of\s*booking|issued|printed|created|invoice|storn|cancel|geburt|birth|frist|deadline|kostenlos|widerruf|stand:|erstattung|refund)/i;
+const TK_GOOD_DATE = /(datum|termin|veranstaltung|beginn|start|gültig\s*(?:am|für|ab|nur)|gueltig|einlass|zeitfenster|abfahrt|besuch|aktivität|event|date|valid\s*(?:on|for|from)|visit|activity|wann|vorstellung|spieltag|tour|ausflug|uhrzeit|time\s*slot|when)/i;
+const TK_WEEKDAY = /\b(mo|di|mi|do|fr|sa|so|mon|tue|wed|thu|fri|sat|sun|montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b\.?,?/i;
+const TK_CODE_LABEL = /(bestellung\s*[:#]|buchung\s*[:#]|order\s*[:#]|bestell(?:nummer|code|ungsnummer|-?\s?nr\.?)|buchungs(?:nummer|code|referenz|-?\s?nr\.?)|auftrags(?:nummer|-?\s?nr\.?)|vorgangs(?:nummer|-?\s?nr\.?)|reservierungs(?:nummer|code|-?\s?nr\.?)|order\s*(?:number|no\.?|id|code|#)|booking\s*(?:reference|ref\.?|number|no\.?|id|code)|confirmation\s*(?:number|code|no\.?)|bestätigungs(?:nummer|code)|referenz(?:nummer)?|reference(?:\s*(?:number|no\.?|code))?|voucher\s*(?:code|number|nr\.?|id)|gutschein(?:code|nummer)|pnr)/i;
+const TK_TICKETNO_LABEL = /(ticket\s*-?(?:nummer|nr\.?|number|no\.?|code|id)|karten\s*-?(?:nummer|nr\.?)|barcode(?:nummer)?|eintrittskarte\s*nr\.?)/i;
+const TK_LOC_LABEL = /^(veranstaltungsort|ort\s+der\s+veranstaltung|spielstätte|spielort|location|venue|treffpunkt|meeting\s*point|meeting\s*place|adresse|address|where|wo|abfahrt(?:sort|sstelle|shaltestelle)?|abfahrt\s+ab|abholort|abholung|pick-?\s?up(?:\s*(?:point|location))?|einstieg|zustieg|start(?:punkt|ort)|departure\s*(?:point|location|place)|pick-?up\s*location|ort)\b\s*[:：]?\s*(.*)$/i;
+const TK_TITLE_LABEL = /^(veranstaltung|event|aktivität|activity|tour|produkt|product|angebot|ausflug|erlebnis|titel|title|vorstellung|leistung|artikel|ticket\s+für|ticket\s+for|tickets?\s*:|eintritt\s*:|experience|option)\s*[:：]\s*(.*)$/i;
+const TK_BOILER = /^(ticketdirect|fan-?ticket|e-?tickets?|tickets?|ihr(?:e)?\s+tickets?|your\s+tickets?|mein\s+ticket|voucher|e-?voucher|gutschein|print\s?@\s?home|mobile[-\s]?ticket|online-?ticket|eintrittskarten?|bestellbestätigung|buchungsbestätigung|reservierungsbestätigung|auftragsbestätigung|order\s+confirmation|booking\s+confirmation|rechnung|quittung|beleg|seite\s+\d+.*|page\s+\d+.*|\d+\s*(?:von|of|\/)\s*\d+|vielen\s+dank.*|thank\s+you.*|hallo.*|hello.*|hi\s.*|liebe.*|dear.*|bitte.*|please.*|wichtig.*|important.*|hinweis.*|hinweise.*|informationen.*|details|booking\s+details|buchungsdetails|ticketinformationen|ticket\s+information|your\s+booking|ihre\s+buchung|lead\s+traveler.*|ticketinhaber.*|name.*|preis.*|price.*|total.*|summe.*|gesamt.*)$/i;
+const TK_NOT_TITLE = /(reference|referenz|booking\s+ref|lead\s+traveler|supplier|anbieter\s*:|veranstalter\s*:|ticketinhaber|@|https?:|www\.|€|\bEUR\b|\bUSD\b|mwst|ust\.|steuer|gebühr|bestell|nummer|code\b|barcode|qr-|seite\s\d|agb|geschäftsbeding|impressum|gmbh|\bag\b|e\.\s?v\.|hrb|registergericht|telefon|tel\.|fax|e-mail|kundenservice|customer\s+service|support|hotline|stornierung|cancellation|widerruf|scan|einlass\s+nur|nicht\s+übertragbar|non-?transferable|gültig\s+nur|valid\s+only|ausdruck|print|smartphone|handy|bildschirm)/i;
+const TK_EVENT_WORDS = /(weihnachtsmarkt|markt|tour|führung|fuehrung|eintritt|museum|konzert|ausflug|fahrt|besichtigung|show|festival|park|boot|schiff|wanderung|kreuzfahrt|transfer|shuttle|erlebnis|tasting|verkostung|workshop|kurs|excursion|admission|entry|cruise|trip|visit|tickets?|zoo|aquarium|ausstellung|exhibition|theater|oper|musical|spiel|match|stadion|seilbahn|bahn|bergbahn|thermen?|therme|spa|safari|tauchen|schnorchel|kajak|segway|e-?bike|food|wein|wine|dinner|brunch|bootstour|rundfahrt|rundflug|helikopter|kloster|burg|schloss|palast|kathedrale|basilika|tempel|höhle|caves?|vulkan|gondel|lift)/i;
+
+function tkLines(text){ return String(text||'').split('\n').map(l=>l.replace(/[ \t]{2,}/g,'  ').replace(/[ \t]/g,c=>c).trim()).filter(Boolean); }
+/* Tabellen-Kopf „Datum  Uhrzeit  Bestellnummer“ mit Werten in der nächsten Zeile: Spalte gleicher Position */
+function tkColumnValue(lines, i, re){
+  const head = lines[i].split(/\s{2,}/), next = (lines[i+1]||'').split(/\s{2,}/);
+  if(head.length < 2 || head.length !== next.length) return '';
+  const k = head.findIndex(h=>re.test(h));
+  return k >= 0 ? next[k] : '';
 }
+/* Datumsangaben einer Zeile inkl. englischer Form „December 5, 2026“ / „Sat, Dec 5, 2026“ */
+function tkDatesInLine(line){
+  const out = findDates(line).map(d=>d.iso);
+  const monOf = (w)=>{ w = w.toLowerCase(); return DE_MONTHS[w] || (w.length >= 3 ? DE_MONTHS[w.slice(0,3)] : 0) || 0; };
+  let m; const re = /\b([A-Za-zÄÖÜäöü]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(20\d{2})\b/g;
+  while((m = re.exec(line))){ const mon = monOf(m[1]); if(mon) out.push(mkIso(+m[3], mon, +m[2])); }
+  const re3 = /\b(\d{1,2})(?:st|nd|rd|th)?\.?\s+([A-Za-zÄÖÜäöü]{3,9})\.?,?\s+(20\d{2})\b/g;
+  while((m = re3.exec(line))){ const mon = monOf(m[2]); if(mon) out.push(mkIso(+m[3], mon, +m[1])); }
+  const re2 = /\b(\d{1,2})\/(\d{1,2})\/(20\d{2})\b/g;   // 12/05/2026 – nur eindeutig als Tag/Monat, wenn eine Seite > 12
+  while((m = re2.exec(line))){ const a = +m[1], b = +m[2]; if(a > 12) out.push(mkIso(+m[3], b, a)); else if(b > 12) out.push(mkIso(+m[3], a, b)); else out.push(mkIso(+m[3], b, a)); }
+  return [...new Set(out.filter(Boolean))];
+}
+function tkTimesInLine(line){
+  const out = []; let m; const re = /\b([01]?\d|2[0-3])[:.]([0-5]\d)\s*(?:uhr|h\b)?|\b(1[0-2]|0?[1-9])(?::([0-5]\d))?\s*([ap])\.?m\.?\b/gi;
+  while((m = re.exec(line))){
+    if(m[1]!==undefined){
+      // 05.12 (Datum) nicht als Uhrzeit lesen
+      if(m[0].includes('.') && !/uhr|h\b/i.test(m[0]) && /\d\.\d{1,2}\.?\s?(\d{2,4})?/.test(line.slice(Math.max(0,m.index-3), m.index+m[0].length+5))) continue;
+      out.push(pad2(+m[1])+':'+m[2]);
+    } else { let h = +m[3] % 12; if(m[5].toLowerCase()==='p') h += 12; out.push(pad2(h)+':'+(m[4]||'00')); }
+  }
+  return out;
+}
+function tkLabelValue(lines, i, re){
+  const m = lines[i].match(re); if(!m) return '';
+  let v = (m[m.length-1]||'').trim();
+  if(!v && lines[i+1]) v = lines[i+1];
+  return v.replace(/^[:：#\-–\s]+/,'').trim();
+}
+function tkCleanCode(v){
+  const m = String(v||'').toUpperCase().match(/\b(?=[A-Z0-9\-\/]*\d)[A-Z0-9][A-Z0-9\-\/]{3,29}\b|\b[A-Z]{5,8}\b/);
+  return m ? m[0].replace(/[\-\/]+$/,'') : '';
+}
+
+function parseActivityTicketText(text, opts){
+  opts = opts || {};
+  const lines = tkLines(text);
+  const today = todayStr();
+  const r = {date:'', time:'', endTime:'', title:'', location:'', bookingCode:'', ticketNumbers:[], count:0, price:'', provider:'', admission:''};
+  const prov = TICKET_PROVIDERS.find(([,re])=>re.test(text)); if(prov) r.provider = prov[0];
+
+  /* Datum: Termin-Zeilen bevorzugen, Bestell-/Kauf-/Storno-Daten meiden */
+  const cands = [];
+  lines.forEach((ln, i)=>{
+    const ds = tkDatesInLine(ln); if(!ds.length) return;
+    const prev = lines[i-1]||'';
+    const dateOnly = ln.replace(/[\d.:\/\-,\s]|uhr/gi,'').replace(TK_WEEKDAY,'').length < 4;
+    const ctx = dateOnly ? prev + ' ' + ln : ln;
+    ds.forEach(iso=>{
+      let s = 0;
+      if(TK_BAD_DATE.test(ctx)) s -= 10;
+      if(/\bbis\b|until|expires|ablauf|valid\s+until|gültig\s+bis/i.test(ln) && !/von|from|\d{1,2}[:.]\d{2}\s*[-–]/i.test(ln)) s -= 3;
+      if(TK_GOOD_DATE.test(ctx)) s += 5;
+      if(tkTimesInLine(ln).length) s += 2;
+      if(TK_WEEKDAY.test(ln)) s += 2;
+      if(i < 15) s += 1;
+      if(iso < today) s -= 1;
+      cands.push({iso, i, s});
+    });
+  });
+  if(cands.length){
+    cands.sort((a,b)=>b.s-a.s || (b.iso > a.iso ? 1 : b.iso < a.iso ? -1 : a.i-b.i));
+    const best = cands[0];
+    if(best.s > -5){
+      r.date = best.iso;
+      /* Uhrzeit: auf der Termin-Zeile, sonst in der Nähe mit Stichwort */
+      const ln = lines[best.i];
+      let ts = tkTimesInLine(ln);
+      if(ts.length){ r.time = ts[0]; if(ts[1] && /[-–]|bis|to\b/i.test(ln) && ts[1] > ts[0]) r.endTime = ts[1]; }
+      if(!r.time){
+        for(let k = Math.max(0, best.i-2); k <= Math.min(lines.length-1, best.i+4); k++){
+          if(TK_BAD_DATE.test(lines[k])) continue;
+          const t = tkTimesInLine(lines[k]);
+          if(t.length){ r.time = t[0]; if(t[1] && /[-–]|bis|to\b/i.test(lines[k]) && t[1] > t[0]) r.endTime = t[1]; break; }
+        }
+      }
+    }
+  }
+  /* Beginn schlägt Einlass */
+  lines.forEach((ln, i)=>{
+    const v = (rx)=>{ const m = ln.match(rx); if(!m) return ''; const t = tkTimesInLine(ln.slice(m.index)) ; if(t.length) return t[0]; const n = lines[i+1] ? tkTimesInLine(lines[i+1]) : []; return n[0]||''; };
+    const beg = v(/\b(beginn|start(?:zeit)?|begins|starts|abfahrt|departure)\b/i); if(beg && !r.beginSet){ r.time = beg; r.beginSet = true; }
+    const ein = v(/\b(einlass|doors|entry\s+time|check-?in)\b/i); if(ein && !r.admission) r.admission = ein;
+  });
+  delete r.beginSet;
+  if(!r.time && r.admission) r.time = r.admission;
+
+  /* Buchungs- und Ticketnummern */
+  const ticketNos = new Set();
+  lines.forEach((ln, i)=>{
+    if(TK_CODE_LABEL.test(ln) && !r.bookingCode){
+      const m = ln.match(TK_CODE_LABEL);
+      let v = ln.slice(m.index + m[0].length).replace(/^[\s:：#.\-–]+/,'').split(/\s{2,}/)[0];
+      if(!tkCleanCode(v)) v = tkColumnValue(lines, i, TK_CODE_LABEL) || lines[i+1] || '';
+      const c = tkCleanCode(v); if(c && !/^(19|20)\d{2}$/.test(c) && !tkDatesInLine(v).length) r.bookingCode = c;
+    }
+    if(TK_TICKETNO_LABEL.test(ln)){
+      const m = ln.match(TK_TICKETNO_LABEL);
+      let v = ln.slice(m.index + m[0].length).replace(/^[\s:：#.\-–]+/,'').split(/\s{2,}/)[0];
+      if(!tkCleanCode(v)) v = tkColumnValue(lines, i, TK_TICKETNO_LABEL) || lines[i+1] || '';
+      const c = tkCleanCode(v); if(c && !tkDatesInLine(v).length) ticketNos.add(c);
+    }
+  });
+  const special = text.match(/\bGYG[A-Z0-9]{6,10}\b/) || text.match(/\bMUS\d{6,}\b/) || text.match(/\bBR-\d{6,}\b/);
+  if(special && (!r.bookingCode || /^GYG|^MUS|^BR-/.test(special[0]))) r.bookingCode = special[0];
+  r.ticketNumbers = [...ticketNos];
+  if(!r.bookingCode && r.ticketNumbers.length === 1) r.bookingCode = r.ticketNumbers[0];
+
+  /* Anzahl Personen/Tickets */
+  let cnt = 0; let m; const reX = /\b(\d{1,2})\s*[x×]\s*(?:[A-Za-zÄÖÜäöüß\-]+\s){0,2}?(erwachsene?r?|kinder|kind|jugendliche?r?|senioren?|studenten|ermäßigt|person(?:en)?|adults?|child(?:ren)?|youths?|seniors?|students?|tickets?|teilnehmer|participants?|eintritt|pax)\b/gi;
+  while((m = reX.exec(text))) cnt += +m[1];
+  if(!cnt){ const reY = /\b(\d{1,2})\s+(erwachsene?|kinder|personen|adults?|children|participants|teilnehmer|tickets)\b/gi; while((m = reY.exec(text))) cnt += +m[1]; }
+  if(!cnt){ const z = text.match(/\b(?:anzahl|personen|teilnehmer|participants|travel(?:l)?ers|tickets|menge|qty|quantity)\s*[:：]\s*(\d{1,2})\b/i); if(z) cnt = +z[1]; }
+  if(!cnt && r.ticketNumbers.length > 1) cnt = r.ticketNumbers.length;
+  if(!cnt && opts.pages > 1 && /ticket|eintritt/i.test(text)) cnt = opts.pages;
+  r.count = cnt;
+
+  /* Preis */
+  const pr = text.match(/(?:gesamt(?:betrag|preis|summe)?|summe|total(?:\s*price|\s*amount)?|endbetrag|zu\s+zahlen|bezahlt|amount\s+paid|paid)\s*[:：]?\s*(?:€|EUR|CHF|USD|\$)?\s*(\d{1,5}(?:[.,]\d{3})*(?:[.,]\d{2}))\s*(€|EUR|CHF|USD)?/i)
+    || text.match(/(?:preis|price)\s*[:：]?\s*(?:€|EUR)?\s*(\d{1,4}[.,]\d{2})\s*(€|EUR)?/i);
+  if(pr){ const val = parseMoney(pr[1]); if(val) r.price = Number(val).toFixed(2).replace('.', ',') + ' ' + ((pr[2]||'').replace('EUR','€') || (/CHF/.test(pr[0]) ? 'CHF' : /USD|\$/.test(pr[0]) ? 'USD' : '€')); }
+
+  if(!r.price){
+    const amts = [...new Set([...text.matchAll(/(\d{1,4}[.,]\d{2})\s*(?:€|EUR)|(?:€|EUR)\s*(\d{1,4}[.,]\d{2})/g)].map(x=>parseMoney(x[1]||x[2])).filter(Boolean))];
+    if(amts.length === 1) r.price = Number(amts[0]).toFixed(2).replace('.', ',') + ' €' + (r.count > 1 ? ' je Ticket' : '');
+  }
+  /* Ort */
+  for(let i = 0; i < lines.length && !r.location; i++){
+    const ln = lines[i];
+    const lm = ln.match(TK_LOC_LABEL);
+    if(!lm) continue;
+    if(/^ort$/i.test(lm[1]) && !/[:：]/.test(ln)) continue;          // „Ort“ nur mit Doppelpunkt
+    let v = (lm[2]||'').trim();
+    if(!v) v = lines[i+1] || '';
+    if(!v || TK_NOT_TITLE.test(v) && !/str|weg|platz|\d{4,5}/i.test(v)) continue;
+    if(v.replace(/[\d:.\s]|uhr|am|pm/gi,'').length < 3) continue;          // nur Uhrzeit/Datum
+    const nxt = lines[i + (lm[2] ? 1 : 2)] || '';
+    if(/^\d{4,5}\s+\S/.test(nxt) && !/\d{4,5}\s/.test(v)) v += ', ' + nxt;
+    r.location = v.replace(/\s*[|·]\s*$/,'');
+  }
+  if(!r.location){
+    for(let i = 0; i < lines.length; i++){
+      const ln = lines[i];
+      const pm = ln.match(/\b(\d{4,5})\s+([A-ZÄÖÜ][A-Za-zÄÖÜäöüß.\- ]{2,40})/);
+      if(!pm) continue;
+      const prev = lines[i-1] || '';
+      const block = prev + ' ' + ln;
+      if(/gmbh|\bag\b|e\.\s?v\.|sitz|hrb|ust|geschäftsführ|tel|fax|www|@|postfach|kundenservice|rechnungsadresse|anschrift/i.test(block)) continue;
+      const streetInLine = /([A-ZÄÖÜ][\wäöüß.\- ]+?(?:str\.|straße|strasse|weg|platz|allee|gasse|ring|damm|ufer|markt|hof)\s*\d+[a-z]?)/i.exec(ln);
+      if(streetInLine) { r.location = ln.replace(/\s{2,}/g,' '); break; }
+      if(/(?:str\.|straße|strasse|weg|platz|allee|gasse|ring|damm|ufer|markt|hof)\s*\d+[a-z]?\b|\b\d+[a-z]?$/i.test(prev) && prev.length < 60){
+        const venue = lines[i-2] || '';
+        const isVenue = venue && venue.length < 50 && !TK_NOT_TITLE.test(venue) && !TK_BOILER.test(venue) && !tkDatesInLine(venue).length && !/\d{2}:\d{2}/.test(venue) && !TK_EVENT_WORDS.test(venue) && /(arena|halle|hall|stadion|stadium|theater|theatre|museum|kirche|club|saal|forum|zentrum|center|centre|park|bühne|haus|hof|schloss|burg|garten|kunsthalle|galerie|oper)/i.test(venue);
+        r.location = (isVenue ? venue + ', ' : '') + prev + ', ' + ln; break; }
+    }
+  }
+
+  /* Bezeichnung */
+  for(let i = 0; i < lines.length && !r.title; i++){
+    const tm = lines[i].match(TK_TITLE_LABEL);
+    if(tm){ const v = (tm[2] || lines[i+1] || '').trim(); if(v.length >= 4 && !TK_NOT_TITLE.test(v) && !tkDatesInLine(v).length) r.title = v; }
+  }
+  if(!r.title){
+    let best = null;
+    lines.slice(0, 30).forEach((ln, i)=>{
+      if(ln.length < 6 || ln.length > 110) return;
+      if(TK_BOILER.test(ln) || TK_NOT_TITLE.test(ln)) return;
+      if(/[:：]$/.test(ln)) return;
+      const lab = ln.match(/^([A-Za-zÄÖÜäöü\s\-]{2,25}):\s*(.*)$/);              // „Feld: kurzer Wert“ ist eine Beschriftung, „Lisbon: Sintra … Tour“ ein Titel
+      if(lab && (lab[2].split(/\s+/).length < 4 || /\d/.test(lab[2]) && lab[2].split(/\s+/).length < 6)) return;
+      if(TK_CODE_LABEL.test(ln) || TK_TICKETNO_LABEL.test(ln)) return;
+      const letters = (ln.match(/[A-Za-zÄÖÜäöüß]/g)||[]).length; if(letters < ln.length*0.55) return;
+      if(TICKET_PROVIDERS.some(([n])=>ln.toLowerCase()===n.toLowerCase())) return;
+      if(r.location && ln === r.location) return;
+      if(/^(herr|frau|mr\.?|mrs\.?|ms\.?)\s/i.test(ln)) return;
+      let s = 0;
+      if(TK_EVENT_WORDS.test(ln)) s += 4;
+      if(tkDatesInLine(ln).length) s -= 2;
+      if(ln.length >= 14 && ln.length <= 80) s += 1;
+      if(/\s[–—-]\s/.test(ln)) s += 1;
+      s -= i * 0.12;
+      if(!best || s > best.s) best = {ln, s};
+    });
+    if(best && best.s > -1.5) r.title = best.ln;
+  }
+  if(r.title){
+    r.title = r.title.replace(/\s*[|·]\s*$/,'').replace(/^(e-?ticket|ticket|voucher)\s*[:\-–]\s*/i,'').replace(/\s+[-–]\s+(e-?ticket|ticket|voucher)$/i,'').trim();
+    // Datum/Uhrzeit am Ende der Titelzeile abschneiden
+    r.title = r.title.replace(/[,\s–-]*(?:(?:mo|di|mi|do|fr|sa|so)\.?,?\s*)?\d{1,2}\.\s?\d{1,2}\.\s?\d{2,4}.*$/i,'').trim();
+  }
+  if(!r.location && r.title){ const ab = r.title.match(/\bab\s+([A-ZÄÖÜ][\wäöüß.\- ]{2,30})$/); if(ab) r.location = 'Abfahrt ab ' + ab[1].trim(); }
+  return r;
+}
+function activityTicketNotes(p){
+  const parts = [];
+  if(p.count) parts.push(p.count + (p.count === 1 ? ' Ticket' : ' Tickets'));
+  if(p.endTime && p.time) parts.push('Zeitfenster ' + p.time + '–' + p.endTime + ' Uhr');
+  if(p.admission && p.admission !== p.time) parts.push('Einlass ' + p.admission + ' Uhr');
+  if(p.price) parts.push('Preis ' + p.price);
+  if(p.provider) parts.push('über ' + p.provider);
+  if(p.ticketNumbers && p.ticketNumbers.length > 1) parts.push('Ticket-Nr. ' + p.ticketNumbers.join(', '));
+  return parts.join(' · ');
+}
+
 async function extractPdfText(file){
   const arrayBuffer = await file.arrayBuffer();
   if(!(await ensureLib('pdf'))) throw new Error('PDF-Dienst nicht verfügbar');
@@ -5576,6 +5794,7 @@ function renderActivityTicketCard(t){
       <div class="ticket-route">${escapeHtml(t.title||'Ausflugsticket')}</div>
       ${t.location? `<div class="ticket-sub">${escapeHtml(t.location)}</div>`:''}
       ${timeParts.length? `<div class="ticket-times">${timeParts.map(p=>`<span>${escapeHtml(p)}</span>`).join('')}</div>`:''}
+      ${t.notes? `<div class="ticket-sub" style="margin-top:4px;">${escapeHtml(t.notes)}</div>`:''}
       ${renderTicketPhotoLink(t,'activityTickets')}
     </div>
     <div class="ticket-stub">${t.bookingCode? escapeHtml(t.bookingCode) : '—'}</div>
@@ -5596,6 +5815,8 @@ function renderActivityTicketEditForm(t){
       <input class="input" id="edit-activity-location" value="${escapeHtml(t.location||'')}" style="margin-bottom:8px;">
       <label class="field-label">Buchungscode</label>
       <input class="input" id="edit-activity-code" value="${escapeHtml(t.bookingCode||'')}" style="margin-bottom:8px;">
+      <label class="field-label">Notizen</label>
+      <textarea class="input" id="edit-activity-notes" rows="2" style="margin-bottom:8px;">${escapeHtml(t.notes||'')}</textarea>
       <div class="form-actions">
         <button type="button" class="btn btn-add" data-action="confirm-edit-activity-ticket" data-id="${t.id}">Speichern</button>
         <button type="button" class="btn" data-action="cancel-edit-ticket">Abbrechen</button>
@@ -5810,11 +6031,13 @@ function renderTripUnterlagenTab(trip){
     <div class="inline-form">
       <label class="field-label">Datei/Screenshot (optional, füllt Felder automatisch)</label>
       <input type="file" class="input" id="new-activity-file" accept=".pdf,.docx,image/*" style="margin-bottom:8px;">
+      <div id="new-activity-scan"></div>
       <input class="input" id="new-activity-title" placeholder="Bezeichnung (z.B. Vulkan-Tour Fogo)" style="margin-bottom:8px;">
       <input type="date" class="input" id="new-activity-date" style="margin-bottom:8px;">
       <input type="time" class="input" id="new-activity-time" style="margin-bottom:8px;">
       <input class="input" id="new-activity-location" placeholder="Ort" style="margin-bottom:8px;">
       <input class="input" id="new-activity-code" placeholder="Buchungscode (optional)" style="margin-bottom:8px;">
+      <textarea class="input" id="new-activity-notes" rows="2" placeholder="Notizen (optional, z. B. Anzahl, Preis, Zeitfenster)" style="margin-bottom:8px;"></textarea>
       <div class="form-actions">
         <button type="button" class="btn btn-add" data-action="confirm-add-activity-ticket">Hinzufügen</button>
         <button type="button" class="btn" data-action="cancel-add-activity-ticket">Abbrechen</button>
@@ -5986,20 +6209,62 @@ async function onNewTicketFileSelected(file){
     showToast('Datei angehängt, automatische Erkennung ist fehlgeschlagen.');
   }
 }
-async function onNewActivityFileSelected(file){
-  showToast('Lese Datei…');
+/* Text eines PDFs ohne Textebene (Scan, Foto als PDF) per Texterkennung lesen */
+async function ocrPdfPages(file){
+  const canvases = await fileToCanvases(file);
+  if(!canvases.length) return '';
+  await loadTesseract();
+  const worker = await Tesseract.createWorker('deu+eng');
   try{
-    const text = await extractTextFromAnyFile(file);
-    if(!text){ showToast('Datei angehängt, es konnte aber nichts automatisch erkannt werden.'); return; }
-    const parsed = parseActivityTicketText(text);
-    if(parsed.date) document.getElementById('new-activity-date').value = parsed.date;
-    if(parsed.time) document.getElementById('new-activity-time').value = parsed.time;
-    if(parsed.bookingCode) document.getElementById('new-activity-code').value = parsed.bookingCode;
-    const foundAny = parsed.date||parsed.time||parsed.bookingCode;
-    showToast(foundAny ? 'Datum/Uhrzeit/Code automatisch befüllt (soweit erkannt) – Bezeichnung und Ort bitte selbst eintragen.' : 'Datei angehängt, es konnte aber wenig erkannt werden.');
-  }catch(e){
-    showToast('Datei angehängt, automatische Erkennung ist fehlgeschlagen.');
+    let out = '';
+    for(const c of canvases.slice(0, 2)){ const { data:{ text } } = await worker.recognize(c); out += text + '\n'; }
+    return out;
+  } finally { await worker.terminate(); }
+}
+async function onNewActivityFileSelected(file){
+  const box = document.getElementById('new-activity-scan');
+  const setBox = (html)=>{ const b = document.getElementById('new-activity-scan'); if(b) b.innerHTML = html; };
+  setBox('<p class="hint-text" style="margin:0 0 8px;">⏳ Lese Ticket …</p>');
+  const isPdf = /\.pdf$/i.test(file.name) || file.type === 'application/pdf';
+  let text = '', pages = 1, ocrUsed = false, codes = [];
+  try{
+    const codesP = detectBarcodesInFile(file).catch(()=>[]);
+    text = await extractTextFromAnyFile(file) || '';
+    if(isPdf){
+      try{ if(await ensureLib('pdf')){ const pdf = await pdfjsLib.getDocument({data: await file.arrayBuffer()}).promise; pages = pdf.numPages; } }catch(e){}
+      if(text.replace(/\s/g,'').length < 40){
+        setBox('<p class="hint-text" style="margin:0 0 8px;">⏳ Das PDF enthält keinen lesbaren Text – starte Texterkennung (kann etwas dauern) …</p>');
+        try{ text = await ocrPdfPages(file); ocrUsed = true; }catch(e){}
+      }
+    } else if(file.type.startsWith('image/')) ocrUsed = true;
+    codes = await codesP;
+  }catch(e){}
+  state.lastScanText = text || '';
+  const p = parseActivityTicketText(text, {pages});
+  const trip = trips.find(t=>t.id===state.tripId);
+  if(!p.date && trip && isDayTrip(trip) && trip.dateFrom) p.date = trip.dateFrom;
+  // Code aus QR-/Strichcode, wenn im Text keiner steht
+  let qrInfo = '';
+  if(codes.length){
+    const c = codes.find(x=>/^[A-Z0-9][A-Z0-9\-\/]{3,40}$/i.test(x.trim()));
+    if(c && !p.bookingCode) p.bookingCode = c.trim();
+    qrInfo = codes.length === 1 ? 'QR-/Strichcode gelesen' : codes.length + ' QR-/Strichcodes gelesen';
+    if(!p.count && codes.length > 1) p.count = codes.length;
   }
+  const set = (id, v)=>{ const el = document.getElementById(id); if(el && v) el.value = v; };
+  set('new-activity-title', p.title); set('new-activity-date', p.date); set('new-activity-time', p.time);
+  set('new-activity-location', p.location); set('new-activity-code', p.bookingCode);
+  const notes = activityTicketNotes(p); set('new-activity-notes', notes);
+  const found = [['Bezeichnung',p.title],['Datum',p.date],['Uhrzeit',p.time],['Ort',p.location],['Code',p.bookingCode],['Details',notes]].filter(x=>x[1]).map(x=>x[0]);
+  const missing = ['Bezeichnung','Datum','Uhrzeit','Ort','Code'].filter(x=>!found.includes(x));
+  const status = !text.trim() && !codes.length
+    ? '⚠️ Aus der Datei ließ sich kein Text lesen. Die Datei wird trotzdem angehängt – bitte Felder selbst ausfüllen.'
+    : `✓ Erkannt: ${found.length ? found.join(', ') : 'nichts Eindeutiges'}${missing.length ? ` · bitte ergänzen: ${missing.join(', ')}` : ''}${qrInfo ? ' · ' + qrInfo : ''}${ocrUsed ? ' · per Texterkennung' : ''}${pages > 1 ? ` · ${pages} Seiten werden gespeichert` : ''}`;
+  setBox(`<p class="hint-text" style="margin:0 0 6px;">${escapeHtml(status)}</p>
+    ${text.trim() ? `<details class="scan-text"><summary>Erkannten Text anzeigen</summary>
+      <textarea class="input" readonly rows="8" style="font-size:12px;margin:6px 0;">${escapeHtml(text.trim().slice(0, 6000))}</textarea>
+      <button type="button" class="btn" data-action="copy-scan-text">Text kopieren</button>
+      <p class="hint-text" style="margin:6px 0 0;">Wird ein Anbieter schlecht erkannt, schick mir diesen Text – dann passe ich die Auswertung an.</p></details>` : ''}`);
 }
 async function confirmAddTicket(){
   const airline = document.getElementById('new-ticket-airline').value.trim();
@@ -6068,10 +6333,12 @@ async function confirmAddActivityTicket(){
   const time = document.getElementById('new-activity-time').value;
   const location = document.getElementById('new-activity-location').value.trim();
   const bookingCode = document.getElementById('new-activity-code').value.trim();
+  const notesEl = document.getElementById('new-activity-notes');
+  const notes = notesEl ? notesEl.value.trim() : '';
   const fileInput = document.getElementById('new-activity-file');
   if(!title){ showToast('Bitte eine Bezeichnung angeben.'); return; }
   const trip = trips.find(t=>t.id===state.tripId);
-  const ticket = {id:genId(), title, date, time, location, bookingCode, photoId:null};
+  const ticket = {id:genId(), title, date, time, location, bookingCode, notes, photoId:null};
   if(fileInput && fileInput.files[0]){
     try{ ticket.photoId = await storeAttachedFile(fileInput.files[0]); }catch(e){}
   }
@@ -6097,6 +6364,7 @@ async function confirmEditActivityTicket(id){
   t.time = document.getElementById('edit-activity-time').value;
   t.location = document.getElementById('edit-activity-location').value.trim();
   t.bookingCode = document.getElementById('edit-activity-code').value.trim();
+  const en = document.getElementById('edit-activity-notes'); if(en) t.notes = en.value.trim();
   await saveTrips();
   state.editingTicketId = null;
   render();
@@ -10297,6 +10565,11 @@ async function onAppClick(e){
     case 'confirm-add-guide-bucket-item': await confirmAddGuideBucketItem(el.dataset.destId); break;
     case 'show-add-activity-ticket': state.addingActivityTicket=true; render(); break;
     case 'cancel-add-activity-ticket': state.addingActivityTicket=false; render(); break;
+    case 'copy-scan-text': {
+      const txt = state.lastScanText || '';
+      try{ await navigator.clipboard.writeText(txt); showToast('Text kopiert.'); }
+      catch(e){ const ta = document.querySelector('.scan-text textarea'); if(ta){ ta.removeAttribute('readonly'); ta.select(); document.execCommand('copy'); ta.setAttribute('readonly',''); showToast('Text kopiert.'); } }
+      break; }
     case 'confirm-add-activity-ticket': await confirmAddActivityTicket(); break;
     case 'delete-activity-ticket': await deleteActivityTicket(el.dataset.id); break;
     case 'add-ticket-photo':
